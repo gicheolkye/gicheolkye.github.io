@@ -234,6 +234,13 @@
         <label class="muted" style="font-size:13px">학년 직접 추가 <select id="schedAddGrade"></select></label>
         <button class="small" id="schedAddGradeBtn">추가</button>
       </div>
+      <div class="ovr hidden" id="rosterBox" style="margin:0 0 10px;background:#f3f7ff;border:1px solid #d6e2fb">
+        <div class="row"><b><span class="rg"></span>학년 명단 넣기</b><span class="muted" style="font-size:12.5px">명단을 넣으면 이 학년 시험은 모두 자기 반 교실·출석번호 자리로 좌석표·봉투·학생 조회가 만들어집니다 (개인 시간표는 만들지 않음)</span><span class="spacer"></span><button class="x" id="rosterClose">×</button></div>
+        <div class="row" style="margin-top:8px"><span style="font-size:13px">① 파일로:</span><input type="file" id="rosterFile" accept=".xlsx,.xls,.csv" style="font-size:12.5px"><span class="muted" style="font-size:12px">학번·이름 열 또는 반·번호·이름 열이 있는 엑셀(리로스쿨·나이스 명렬표 등)</span></div>
+        <div style="margin-top:8px;font-size:13px">② 붙여넣기: <span class="muted" style="font-size:12px">엑셀에서 학번·이름(또는 반·번호·이름) 칸을 복사해 붙여넣으세요</span></div>
+        <textarea rows="5" style="width:100%;margin-top:4px;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cfd3cf;border-radius:6px" placeholder="10101	홍길동&#10;10102	김철수&#10;또는&#10;1	1	홍길동"></textarea>
+        <div class="row" style="margin-top:6px"><button class="small primary" id="rosterPaste">붙여넣은 명단 넣기</button></div>
+      </div>
       <div class="scroll" style="max-height:none"><table class="sched" id="schedGrid"></table></div>
       <div class="row" style="margin-top:14px">
         <span class="muted" style="font-size:13px;min-width:74px">내려받기</span>
@@ -1158,6 +1165,58 @@
     return report;
   }
 
+  // 고정 수업만 있는 학년(예: 1학년): 명단 + 일정표 입력으로 시간표 만들기
+  //  students = [{id, name}], cells = {'MM-DD(요)|교시': [{subject, classes:'1-5'}]}
+  const parseClasses = str => {
+    const s = S(str).replace(/반/g, ''); if (!s) return null;
+    const set = new Set();
+    s.split(/[,，\s]+/).filter(Boolean).forEach(part => { const m = /^(\d+)\s*[-~]\s*(\d+)$/.exec(part); if (m) { for (let i = Number(m[1]); i <= Number(m[2]); i++) set.add(i); } else if (/^\d+$/.test(part)) set.add(Number(part)); });
+    return set.size ? set : null;
+  };
+  function buildFixedGrade(grade, students, cells) {
+    const slots = Object.keys(cells || {}).filter(k => (cells[k] || []).length).map(k => k.replace('|', '')).sort((a, b) => slotKey(a) - slotKey(b));
+    const rows = [['순번', '학번', '이름'].concat(slots)];
+    const clash = [];
+    students.forEach((st, i) => {
+      const cls = parseInt(S(st.id).slice(1, 3), 10) || 0;
+      const row = [String(i + 1), S(st.id), S(st.name)];
+      for (const slot of slots) {
+        const key = slot.slice(0, 8) + '|' + slot.slice(8);
+        const hits = (cells[key] || []).filter(it => { const set = parseClasses(it.classes); return !set || set.has(cls); });
+        if (hits.length > 1) clash.push(`${slot} ${st.id} ${st.name}`);
+        row.push(hits.length ? `${hits[0].subject}\n${slotLabel(slot)}\n${grade}학년 ${cls}반` : '*미응시');
+      }
+      rows.push(row);
+    });
+    const dataCols = slots.map((_, k) => 3 + k);
+    return { grade, synthetic: true, timetable: { rows, dataCols, highlights: computeHighlights(rows, dataCols), missing: new Map() }, clash };
+  }
+  // 명단 표 → 학생 목록 (학번+이름, 또는 반·번호·이름)
+  function parseStudentRows(rows, grade) {
+    let hi = -1, h = [];
+    for (let i = 0; i < Math.min(rows.length, 15); i++) { const r = (rows[i] || []).map(S); if (r.some(x => /^(이름|성명|학생명)$/.test(x))) { hi = i; h = r; break; } }
+    const out = [];
+    if (hi >= 0) {
+      const iN = h.findIndex(x => /^(이름|성명|학생명)$/.test(x)), iId = h.findIndex(x => /^학번$/.test(x)), iC = h.findIndex(x => /^반$/.test(x)), iB = h.findIndex(x => /^(번호|출석번호|번)$/.test(x));
+      for (const r of rows.slice(hi + 1)) {
+        const name = S(r[iN]); if (!name) continue;
+        let id = iId >= 0 ? S(r[iId]).replace(/\D/g, '') : '';
+        if (!/^\d{5}$/.test(id) && iC >= 0 && iB >= 0) { const c = parseInt(S(r[iC]), 10), b = parseInt(S(r[iB]), 10); if (c && b) id = `${grade}${String(c).padStart(2, '0')}${String(b).padStart(2, '0')}`; }
+        if (/^\d{5}$/.test(id)) out.push({ id, name });
+      }
+    } else {   // 머리글 없는 붙여넣기: "10101 홍길동" 또는 "1 1 홍길동"
+      for (const r of rows) {
+        const cells = r.map(S).filter(Boolean); if (!cells.length) continue;
+        let m;
+        if (/^\d{5}$/.test(cells[0]) && cells[1]) out.push({ id: cells[0], name: cells[1] });
+        else if (cells.length >= 3 && /^\d+$/.test(cells[0]) && /^\d+$/.test(cells[1])) out.push({ id: `${grade}${cells[0].padStart(2, '0')}${cells[1].padStart(2, '0')}`, name: cells[2] });
+        else if ((m = /^(\d{5})\s*(.+)$/.exec(cells.join(' ')))) out.push({ id: m[1], name: m[2].trim() });
+      }
+    }
+    const seen = new Set();
+    return out.filter(s => s.id[0] === String(grade) && !seen.has(s.id) && seen.add(s.id)).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
   // 시험 일정표 데이터: 학년 × 교시 × 날짜 → 과목별 응시 인원
   function scheduleData(grades) {
     const dates = new Set(), out = [];
@@ -1220,7 +1279,7 @@
           const rt = [];
           list.forEach((it, k) => {
             const cr = opt.credit(g.grade, it.subject);
-            rt.push({ text: (k ? '\n' : '') + (it.disp || it.subject) + (cr ? `(${cr})` : ''), font: { size: 11 } });
+            rt.push({ text: (k ? '\n' : '') + (it.disp || it.subject) + (cr ? `(${cr})` : '') + (it.note ? ' ' + it.note : ''), font: { size: 11 } });
             const show = it.show !== undefined ? it.show : (opt.showAll || it.count < g.total);
             if (show && it.count) rt.push({ text: ` [${it.count}명]`, font: { size: 11, bold: true, color: { argb: 'FFE00000' } } });
           });
@@ -1265,7 +1324,7 @@
     for (const g of res.grades) {
       if (g.course) addSimple(g.grade + '학년 강좌목록', g.course.rows, [6, 8, 22, 14, 9, 7, 7, 16, 16, 8]);
       if (g.roster) addSimple(g.grade + '학년 고사실별 명렬표', g.roster.rows, [7, 6, 8, 6, 9, 13, 9, 10, 20, 9, 9]);
-      if (g.timetable) addTimetableSheet(wb, g.grade + '학년 개인 시간표', g, null, res.waitPlaces, null);
+      if (g.timetable && !g.synthetic) addTimetableSheet(wb, g.grade + '학년 개인 시간표', g, null, res.waitPlaces, null);
     }
     const waits = waitList(res.grades);
     if (waits.length) {
@@ -1308,7 +1367,7 @@
     return wb.xlsx.writeBuffer();
   }
 
-  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap };
+  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses };
   if (typeof module !== 'undefined') module.exports = root.ExamCore;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1483,6 +1542,17 @@ function run(keepView) {
   C.applyDateMap(grades, dateMap);
   const mvReport = C.applySubjectMoves(grades, subjMoves);
   mvReport.forEach((r, i) => { if (r.conflicts.length) warnings.push({ kind: 'move', label: '과목 옮기기', title: `${subjMoves[i].grade}학년 ${esc(subjMoves[i].subject)} → ${periodLabel(subjMoves[i].to)}`, body: `그 시간에 다른 시험이 있는 ${r.conflicts.length}명은 옮기지 못했습니다 (${esc(r.conflicts.slice(0, 3).join(', '))}${r.conflicts.length > 3 ? ' 등' : ''}).`, go: { tab: 'sched', el: '#mvList' }, goText: '① 일정표에서 확인하기' }); });
+  // 직접 입력 학년 중 명단이 있는 학년(고정 수업만): 명단 + 일정표로 시간표 만들기
+  for (const [gk, m] of Object.entries(schedCfg.manual || {})) {
+    const grade = Number(gk);
+    if (!m.students || !m.students.length || grades.some(g => g.grade === grade)) continue;
+    const fg = C.buildFixedGrade(grade, m.students, m.cells);
+    if (fg.timetable.dataCols.length) {
+      grades.push(fg);
+      if (fg.clash.length) warnings.push({ kind: 'move', label: '일정 겹침', title: `${grade}학년 (직접 입력)`, body: `같은 시간에 시험이 두 개 잡힌 학생 ${fg.clash.length}명이 있습니다 (${esc(fg.clash.slice(0, 3).join(', '))}${fg.clash.length > 3 ? ' 등' : ''}). 대상 반을 확인하세요. 앞 과목으로 넣었습니다.`, go: { tab: 'sched' }, goText: '① 일정표에서 확인하기' });
+    }
+  }
+  grades.sort((a, b) => a.grade - b.grade);
   const mixes = C.homeroomMix(grades);
   const gatherReport = C.applyHomeroomGather(grades, gatherRules);
   // 한 반 안에서 과목이 섞인 반 교실 시험(아직 모으지 않은 것)
@@ -1505,7 +1575,13 @@ function run(keepView) {
   // 고사실 좌석 겹침 검사
   const conflicts = {};
   for (const p of periods) {
-    const cf = C.seatConflicts(C.seatData(tts, p));
+    // 반 교실 시험("1학년 8반")과 번호 고사실("108")은 같은 교실로 보고 겹침 검사
+    const norm = new Map();
+    for (const [room, list] of C.seatData(tts, p)) {
+      const m = /([1-3])\s*학년\s*(\d+)\s*반/.exec(room), key = m ? m[1] + String(Number(m[2])).padStart(2, '0') : room;
+      if (!norm.has(key)) norm.set(key, []); norm.get(key).push(...list);
+    }
+    const cf = C.seatConflicts(norm);
     if (cf.length) {
       conflicts[p] = cf;
       cf.forEach(c => warnings.push({ kind: 'room', label: '고사실 겹침', title: `${periodLabel(p)} · ${roomLabel(c.room)}(${c.room})`, body: Object.entries(c.subjects).map(([s, n]) => `${esc(s)} ${n}명`).join(' + ') + ` 이(가) 같은 고사실에 배정되어 좌석 ${c.dup}개가 겹칩니다.`, go: { tab: 'seat', period: p, room: c.room }, goText: '④ 좌석표에서 고사실 바꾸기' }));
@@ -1533,7 +1609,7 @@ function renderResult(keepView) {
   w.querySelectorAll('li[data-wi]').forEach(li => li.addEventListener('click', () => goWarning(R.warnings[+li.dataset.wi].go)));
   // 시간표 탭
   const sel = $('#ttGrade');
-  sel.innerHTML = R.grades.filter(g => g.timetable).map(g => `<option value="${g.grade}">${g.grade}학년 개인 시간표</option>`).join('');
+  sel.innerHTML = R.grades.filter(g => g.timetable && !g.synthetic).map(g => `<option value="${g.grade}">${g.grade}학년 개인 시간표</option>`).join('');
   if (keepView && prevGrade) sel.value = prevGrade;
   fillClassSelect();
   renderTT();
@@ -2228,22 +2304,27 @@ const creditOf = (g, subj, sd) => { const k = g + '|' + subj; if (schedCfg.credi
 const WD = '일월화수목금토';
 const dispOf = (g, subj) => { const v = (schedCfg.dispNames || {})[g + '|' + subj]; return v ? v : C.spaceSubject(subj); };
 function schedSD() {
-  const sd = C.scheduleData(result.grades);
+  const sd = C.scheduleData(result.grades.filter(g => !g.synthetic));
   // 직접 입력한 학년(예: 이동수업이 없는 1학년)
   for (const [gk, m] of Object.entries(schedCfg.manual || {})) {
     const grade = Number(gk); if (sd.grades.some(g => g.grade === grade)) continue;
     const cells = {}; let maxExamP = 0;
     for (const [key, list] of Object.entries(m.cells || {})) {
       if (!list || !list.length) continue;
-      cells[key] = list.map(it => ({ subject: it.subject, count: Number(it.count) || 0, manual: true }));
+      const studs = m.students || [];
+      cells[key] = list.map(it => {
+        const set = C.parseClasses(it.classes);
+        const count = studs.length ? studs.filter(st => !set || set.has(parseInt(st.id.slice(1, 3), 10))).length : (Number(it.count) || 0);
+        return { subject: it.subject, count, manual: true, partial: !!set, note: set ? `(${String(it.classes).replace(/반/g, '').trim()}반)` : '' };
+      });
       maxExamP = Math.max(maxExamP, Number(key.split('|')[1])); const d = key.split('|')[0]; if (!sd.dates.includes(d)) sd.dates.push(d);
     }
-    sd.grades.push({ grade, total: Number(m.total) || 0, maxP: 2, maxExamP, cells, credits: {}, manual: true });
+    sd.grades.push({ grade, total: (m.students && m.students.length) || Number(m.total) || 0, maxP: 2, maxExamP, cells, credits: {}, manual: true, roster: (m.students || []).length });
   }
   sd.grades.sort((a, b) => a.grade - b.grade);
   sd.grades.forEach(g => { for (const k in g.cells) g.cells[k].forEach(it => {
     it.disp = dispOf(g.grade, it.subject);
-    it.show = g.manual ? !!it.count && (schedCfg.showAll || !g.total || it.count < g.total) : (schedCfg.showAll || it.count < g.total);
+    it.show = g.manual ? !!it.count && (schedCfg.showAll || it.partial || !g.total || it.count < g.total) : (schedCfg.showAll || it.count < g.total);
   }); });
   (schedCfg.extraDates || []).forEach(d => { if (!sd.dates.includes(d)) sd.dates.push(d); });
   const md = d => Number(d.slice(0, 2)) * 100 + Number(d.slice(3, 5));
@@ -2263,13 +2344,13 @@ function renderSched() {
     for (let p = 1; p <= g.maxP + 1; p++) {
       const extra = p > g.maxP, tm = timeOf(p);
       html += `<tr class="g${g.grade}${extra ? ' extra' : ''}">`;
-      if (p === 1) html += `<td class="g hd" rowspan="${g.maxP + 1}">${g.grade}<div style="font-size:11px;font-weight:400;margin-top:6px;white-space:nowrap">교시 <button class="x" data-gp="${g.grade}" data-d="-1" title="마지막 교시 줄 빼기" style="font-size:14px;padding:0 4px">−</button><button class="x" data-gp="${g.grade}" data-d="1" title="교시 줄 추가" style="font-size:14px;padding:0 4px">+</button></div>${g.manual ? `<div style="font-size:11px;font-weight:400;margin-top:6px">직접 입력<br>재적 <input type="number" class="mTotal" data-g="${g.grade}" value="${g.total || ''}" style="width:52px;font-size:11px;padding:1px 3px">명<br><button class="x mDel" data-g="${g.grade}" style="font-size:11px;color:var(--warn)">학년 빼기</button></div>` : ''}</td>`;
+      if (p === 1) html += `<td class="g hd" rowspan="${g.maxP + 1}">${g.grade}<div style="font-size:11px;font-weight:400;margin-top:6px;white-space:nowrap">교시 <button class="x" data-gp="${g.grade}" data-d="-1" title="마지막 교시 줄 빼기" style="font-size:14px;padding:0 4px">−</button><button class="x" data-gp="${g.grade}" data-d="1" title="교시 줄 추가" style="font-size:14px;padding:0 4px">+</button></div>${g.manual ? `<div style="font-size:11px;font-weight:400;margin-top:6px;line-height:1.7">직접 입력<br>${g.roster ? `명단 <b>${g.roster}</b>명` : `재적 <input type="number" class="mTotal" data-g="${g.grade}" value="${g.total || ''}" style="width:52px;font-size:11px;padding:1px 3px">명`}<br><button class="x mRoster" data-g="${g.grade}" style="font-size:11px;color:var(--accent)">${g.roster ? '명단 바꾸기' : '명단 넣기'}</button>${g.roster ? `<br><button class="x mRosterDel" data-g="${g.grade}" style="font-size:11px">명단 지우기</button>` : ''}<br><button class="x mDel" data-g="${g.grade}" style="font-size:11px;color:var(--warn)">학년 빼기</button></div>` : ''}</td>`;
       html += `<td class="p hd">${extra ? '+' : p}</td><td class="tm hd">${extra ? '새 교시' : `<small>(예비령 ${esc(tm.bell)})</small>${esc(tm.start)}~${esc(tm.end)}`}</td>`;
       for (const d of sd.dates) {
         const list = g.cells[d + '|' + p] || [];
         html += `<td class="slot" data-grade="${g.grade}" data-slot="${esc(d + p)}">` + list.map(it => {
           const cr = creditOf(g.grade, it.subject, sd);
-          return `<span class="chip2${movedKey.has(g.grade + '|' + it.subject + '|' + d + p) ? ' moved' : ''}" draggable="true" data-grade="${g.grade}" data-subject="${esc(it.subject)}" data-slot="${esc(d + p)}">${esc(it.disp)}${cr ? `(${esc(cr)})` : ''}${it.show ? ` <em>[${it.count}명]</em>` : ''}${g.manual ? ` <button class="x mChipDel" title="빼기" style="font-size:12px;padding:0 2px">×</button>` : ''}</span>`;
+          return `<span class="chip2${movedKey.has(g.grade + '|' + it.subject + '|' + d + p) ? ' moved' : ''}" draggable="true" data-grade="${g.grade}" data-subject="${esc(it.subject)}" data-slot="${esc(d + p)}">${esc(it.disp)}${cr ? `(${esc(cr)})` : ''}${it.note ? ` ${esc(it.note)}` : ''}${it.show ? ` <em>[${it.count}명]</em>` : ''}${g.manual ? ` <button class="x mChipDel" title="빼기" style="font-size:12px;padding:0 2px">×</button>` : ''}</span>`;
         }).join('<br>') + (g.manual && !extra ? `<div><button class="x mAdd" title="과목 추가" style="font-size:12px;color:var(--accent)">+ 과목</button></div>` : '') + '</td>';
       }
       html += '</tr>';
@@ -2300,18 +2381,21 @@ function renderSched() {
   tbl.querySelectorAll('.mAdd').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation(); const td = b.closest('td'); if (td.querySelector('.mForm')) return;
     const f = document.createElement('div'); f.className = 'mForm'; f.style.cssText = 'display:flex;gap:4px;justify-content:center;margin-top:4px';
-    f.innerHTML = '<input placeholder="과목명" style="width:100px;font-size:12px;padding:2px 4px"><input placeholder="인원" type="number" style="width:50px;font-size:12px;padding:2px 4px" title="일부 학생만 볼 때 인원(선택)"><button class="small" style="padding:1px 6px;font-size:12px">추가</button>';
-    td.appendChild(f); const [i1, i2, bt] = f.children; i1.focus();
-    const add = () => { const name = i1.value.trim(); if (!name) return; const key = td.dataset.slot.slice(0, 8) + '|' + td.dataset.slot.slice(8); const m = schedCfg.manual[td.dataset.grade]; (m.cells[key] = m.cells[key] || []).push({ subject: name, count: i2.value.trim() }); saveSched(); renderSched(); };
+    f.style.flexWrap = 'wrap';
+    f.innerHTML = '<input placeholder="과목명" style="width:96px;font-size:12px;padding:2px 4px"><input placeholder="대상 반" style="width:62px;font-size:12px;padding:2px 4px" title="일부 반만 볼 때 (예: 1-5, 6-10, 1,3,5). 비우면 전체"><input placeholder="인원" type="number" style="width:46px;font-size:12px;padding:2px 4px" title="명단이 없을 때만: 일부 학생만 볼 때 인원(선택)"><button class="small" style="padding:1px 6px;font-size:12px">추가</button>';
+    td.appendChild(f); const [i1, i3, i2, bt] = f.children; i1.focus();
+    const add = () => { const name = i1.value.trim(); if (!name) return; const key = td.dataset.slot.slice(0, 8) + '|' + td.dataset.slot.slice(8); const m = schedCfg.manual[td.dataset.grade]; (m.cells[key] = m.cells[key] || []).push({ subject: name, classes: i3.value.trim(), count: i2.value.trim() }); manualChanged(td.dataset.grade); };
     bt.addEventListener('click', ev => { ev.stopPropagation(); add(); });
-    [i1, i2].forEach(i => { i.addEventListener('click', ev => ev.stopPropagation()); i.addEventListener('keydown', ev => { if (ev.key === 'Enter') add(); if (ev.key === 'Escape') f.remove(); }); });
+    [i1, i2, i3].forEach(i => { i.addEventListener('click', ev => ev.stopPropagation()); i.addEventListener('keydown', ev => { if (ev.key === 'Enter') add(); if (ev.key === 'Escape') f.remove(); }); });
   }));
   tbl.querySelectorAll('.mChipDel').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation(); const ch = b.closest('.chip2'), m = schedCfg.manual[ch.dataset.grade], key = ch.dataset.slot.slice(0, 8) + '|' + ch.dataset.slot.slice(8);
-    m.cells[key] = (m.cells[key] || []).filter(it => it.subject !== ch.dataset.subject); saveSched(); renderSched();
+    m.cells[key] = (m.cells[key] || []).filter(it => it.subject !== ch.dataset.subject); manualChanged(ch.dataset.grade);
   }));
   tbl.querySelectorAll('.mTotal').forEach(i => { i.addEventListener('click', e => e.stopPropagation()); i.addEventListener('change', () => { schedCfg.manual[i.dataset.g].total = i.value; saveSched(); renderSched(); }); });
-  tbl.querySelectorAll('.mDel').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); delete schedCfg.manual[b.dataset.g]; saveSched(); renderSched(); toast(`${b.dataset.g}학년(직접 입력)을 뺐습니다.`); }));
+  tbl.querySelectorAll('.mDel').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const had = (schedCfg.manual[b.dataset.g].students || []).length; delete schedCfg.manual[b.dataset.g]; saveSched(); if (had) recompute(); else renderSched(); toast(`${b.dataset.g}학년(직접 입력)을 뺐습니다.`); }));
+  tbl.querySelectorAll('.mRoster').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openRoster(b.dataset.g); }));
+  tbl.querySelectorAll('.mRosterDel').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); schedCfg.manual[b.dataset.g].students = []; saveSched(); recompute(`${b.dataset.g}학년 명단을 지웠습니다.`); }));
   tbl.querySelectorAll('[data-gp]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
     const g = sd.grades.find(x => x.grade === +b.dataset.gp), n = g.maxP + Number(b.dataset.d);
@@ -2378,6 +2462,37 @@ function changeDate(cur, nd) {
 
 function clearPick() { if (pickChip) pickChip.classList.remove('sel'); pickChip = null; document.querySelectorAll('td.slot.pick').forEach(td => td.classList.remove('pick')); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') clearPick(); });
+// 직접 입력 학년이 바뀌면: 명단이 있으면 전체 다시 계산(좌석표 등), 없으면 일정표만
+function manualChanged(g) {
+  saveSched();
+  if (((schedCfg.manual[g] || {}).students || []).length) recompute(); else renderSched();
+}
+// 명단 넣기: 파일(엑셀·CSV) 또는 붙여넣기
+function openRoster(g) {
+  const box = $('#rosterBox'); box.classList.remove('hidden'); box.dataset.g = g;
+  box.querySelector('.rg').textContent = g;
+  box.querySelector('textarea').value = ''; box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function setRoster(g, list) {
+  if (!list.length) { toast('학생을 찾지 못했습니다. 학번·이름(또는 반·번호·이름) 열이 있는지 확인하세요.', 5000); return; }
+  schedCfg.manual[g].students = list; saveSched(); $('#rosterBox').classList.add('hidden');
+  const cls = new Set(list.map(s => s.id.slice(1, 3))).size;
+  recompute(`${g}학년 명단 ${list.length}명(${cls}개 반)을 넣었습니다. ④ 좌석표에서 확인하세요.`);
+}
+$('#rosterFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return; const g = Number($('#rosterBox').dataset.g);
+  try { const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); let best = [];
+    for (const sn of wb.SheetNames) { const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '' }); const l = C.parseStudentRows(rows, g); if (l.length > best.length) best = l; }
+    setRoster(g, best);
+  } catch (err) { toast('파일을 읽지 못했습니다: ' + err.message); }
+  e.target.value = '';
+});
+$('#rosterPaste').addEventListener('click', () => {
+  const g = Number($('#rosterBox').dataset.g);
+  const rows = $('#rosterBox textarea').value.split(/\r?\n/).map(l => l.includes('\t') ? l.split('\t') : l.trim().split(/\s*,\s*|\s+/));
+  setRoster(g, C.parseStudentRows(rows, g));
+});
+$('#rosterClose').addEventListener('click', () => $('#rosterBox').classList.add('hidden'));
 $('#schedAddGradeBtn').addEventListener('click', () => {
   const g = $('#schedAddGrade').value; if (!g) return;
   schedCfg.manual = Object.assign({}, schedCfg.manual, { [g]: { total: '', cells: {} } });
@@ -2392,11 +2507,11 @@ $('#schedAddBtn').addEventListener('click', () => {
 function doSubjectMove(grade, subject, from, to) {
   if (from === to) return;
   const man = (schedCfg.manual || {})[grade];
-  if (man && !result.grades.some(x => x.grade === grade && x.timetable)) {   // 직접 입력 학년: 일정표 안에서만 옮김
+  if (man && !result.grades.some(x => x.grade === grade && x.timetable && !x.synthetic)) {   // 직접 입력 학년: 일정표 안에서만 옮김
     const kf = from.slice(0, 8) + '|' + from.slice(8), kt = to.slice(0, 8) + '|' + to.slice(8);
     const it = (man.cells[kf] || []).find(x => x.subject === subject); if (!it) return;
     man.cells[kf] = man.cells[kf].filter(x => x !== it); (man.cells[kt] = man.cells[kt] || []).push(it);
-    saveSched(); renderSched(); toast(`${grade}학년 ${subject}: ${periodLabel(from)} → ${periodLabel(to)}`); return;
+    manualChanged(grade); toast(`${grade}학년 ${subject}: ${periodLabel(from)} → ${periodLabel(to)}`); return;
   }
   const g = result.grades.find(x => x.grade === grade);
   const chk = C.checkSubjectMove(g, { grade, subject, from, to });
@@ -2460,6 +2575,7 @@ async function drawSchedule() {
     const cr = creditOf(g.grade, it.subject, sd);
     const words = (it.disp || it.subject).split(/\s+/).filter(Boolean);
     if (cr) words[words.length - 1] += `(${cr})`;
+    if (it.note) words.push(it.note);
     const lines = []; let cur = '', over = false;
     for (const w of words) {
       const t = cur ? cur + ' ' + w : w;
