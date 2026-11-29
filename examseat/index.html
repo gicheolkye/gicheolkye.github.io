@@ -12,6 +12,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <style>
   :root{
     --bg:#f6f5f1; --card:#ffffff; --ink:#1d2321; --muted:#68706c; --line:#e2e0d9;
@@ -33,7 +35,7 @@
   .drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
   .drop b{color:var(--accent)}
   .drop small{display:block;color:var(--muted);margin-top:6px}
-  .guide{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 4px}
+  .guide{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:14px 0 4px}
   .guide div{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--muted)}
   .guide b{display:block;color:var(--ink);font-size:13.5px;margin-bottom:2px}
   table.files{width:100%;border-collapse:collapse;margin-top:14px;font-size:13.5px}
@@ -175,13 +177,15 @@
     <p class="sub">학년별로 아래 세 가지 파일을 한꺼번에 끌어다 놓으세요. 종류와 학년은 자동으로 알아냅니다(틀리면 직접 바꾸면 됩니다).</p>
     <div class="drop" id="drop">
       <b>여기에 엑셀 파일을 끌어다 놓거나 클릭해서 선택</b>
-      <small>.xlsx · .xls · .xlsm · .csv — 여러 개를 한 번에 올릴 수 있습니다</small>
-      <input type="file" id="fileIn" multiple accept=".xlsx,.xls,.xlsm,.csv" hidden>
+      <small>.xlsx · .xls · .xlsm · .csv · 일정표 .pdf — 여러 개를 한 번에 올릴 수 있습니다</small>
+      <input type="file" id="fileIn" multiple accept=".xlsx,.xls,.xlsm,.csv,.pdf" hidden>
     </div>
     <div class="guide">
       <div><b>이동수업 강좌목록</b>강좌명·장소 열이 있는 파일 → 과목/분반을 나눠 고사실(장소)을 찾습니다.</div>
       <div><b>고사실별 명렬표</b>교실(반)·좌석·과목·비고 열이 있는 파일 → 학생별 고사실을 붙입니다.</div>
       <div><b>개인별 시험 시간표</b>학번·이름·날짜(예: 11-16(월)1) 열이 있는 파일 → 우리 학교 양식으로 바꿉니다.</div>
+      <div><b>학생 명단 (고정 수업 학년)</b>학년·반·번호·성명 열이 있는 명렬표 → 1학년처럼 개인 시간표가 없는 학년의 좌석표를 만듭니다.</div>
+      <div><b>시험 일정표 PDF</b>학교 양식 일정표 PDF → 과목·학점·시간·안내 문구를 ① 일정표에 넣습니다.</div>
     </div>
     <table class="files hidden" id="fileTable">
       <thead><tr><th>파일</th><th>종류</th><th>학년</th><th>내용</th><th></th></tr></thead>
@@ -225,12 +229,14 @@
 
     <div data-p="sched">
       <p class="sub" style="margin-bottom:12px">불러온 학년의 시험 일정표를 학교 양식으로 만듭니다. 아래 표에서 <b>과목을 끌어다 다른 날짜·교시 칸에 놓으면</b>(또는 과목을 누른 뒤 옮길 칸을 누르면) 개인 시간표·고사실 현황·좌석표·봉투·학생 조회까지 모두 그 시간으로 바뀝니다. 그 시간에 이미 다른 시험이 있는 학생이 있으면 옮기지 않고 알려 줍니다.</p>
+      <div class="ovr hidden" id="importBox" style="margin:0 0 12px;background:#f3f7ff;border:1px solid #d6e2fb"></div>
       <div class="ovr hidden" id="mvList" style="margin:0 0 12px"></div>
       <div class="row" style="margin-bottom:8px">
         <label class="muted" style="font-size:13px">날짜 추가 <input type="date" id="schedAddDate" style="font:inherit;font-size:13px;padding:4px 6px;border:1px solid #cfd3cf;border-radius:6px"></label>
         <button class="small" id="schedAddBtn">열 추가</button>
         <span class="muted" style="font-size:12.5px">맨 아래 점선 줄은 새 교시입니다. 과목을 놓으면 그 교시가 생깁니다.</span>
         <span class="spacer"></span>
+        <label class="small" style="font-size:13px;cursor:pointer;border:1px solid #cfd3cf;border-radius:7px;padding:4px 10px;background:#fff">일정표 PDF 불러오기<input type="file" id="schedPdfIn" accept=".pdf" hidden></label>
         <label class="muted" style="font-size:13px">학년 직접 추가 <select id="schedAddGrade"></select></label>
         <button class="small" id="schedAddGradeBtn">추가</button>
       </div>
@@ -417,6 +423,11 @@
     if (h.includes('강좌명') && h.includes('장소')) return 'course';
     if (h.includes('좌석(학급순번)') || (h.includes('교실(반)') && h.includes('과목'))) return 'roster';
     if (h.includes('학번') && h.includes('이름') && h.some(x => /^\d{2}-\d{2}\(.\)\d+$/.test(x))) return 'timetable';
+    // 학생 명단: (성명|이름) + (학번 또는 반·번호), 과목·날짜 열 없음
+    for (let i = 0; i < Math.min(rows.length, 10); i++) {
+      const r = (rows[i] || []).map(S);
+      if (r.some(x => /^(성명|이름|학생명)$/.test(x)) && (r.includes('학번') || (r.includes('반') && r.some(x => /^(번호|출석번호|번)$/.test(x)))) && !r.includes('과목')) return 'students';
+    }
     return null;
   }
 
@@ -435,6 +446,14 @@
     if (kind === 'course') {
       const pi = h.indexOf('장소');
       return modeDigit(rows.slice(1).map(r => { const p = normNum(r[pi]); return /^\d{3}$/.test(p) ? p[0] : null; }));
+    }
+    if (kind === 'students') {
+      for (let i = 0; i < Math.min(rows.length, 10); i++) {
+        const r = (rows[i] || []).map(S), ig = r.indexOf('학년'), iid = r.indexOf('학번');
+        if (ig >= 0) return modeDigit(rows.slice(i + 1).map(x => { const v = parseInt(S(x[ig]), 10); return v >= 1 && v <= 3 ? String(v) : null; }));
+        if (iid >= 0) return modeDigit(rows.slice(i + 1).map(x => { const v = S(x[iid]).replace(/\D/g, ''); return /^\d{5}$/.test(v) ? v[0] : null; }));
+      }
+      return null;
     }
     const si = h.indexOf('학번');
     if (si < 0) return null;
@@ -1198,8 +1217,10 @@
     const out = [];
     if (hi >= 0) {
       const iN = h.findIndex(x => /^(이름|성명|학생명)$/.test(x)), iId = h.findIndex(x => /^학번$/.test(x)), iC = h.findIndex(x => /^반$/.test(x)), iB = h.findIndex(x => /^(번호|출석번호|번)$/.test(x));
+      const iR = h.findIndex(x => /^비고$/.test(x));
       for (const r of rows.slice(hi + 1)) {
         const name = S(r[iN]); if (!name) continue;
+        if (iR >= 0 && /전출|자퇴|퇴학|제적|유예|면제/.test(S(r[iR]))) continue;
         let id = iId >= 0 ? S(r[iId]).replace(/\D/g, '') : '';
         if (!/^\d{5}$/.test(id) && iC >= 0 && iB >= 0) { const c = parseInt(S(r[iC]), 10), b = parseInt(S(r[iB]), 10); if (c && b) id = `${grade}${String(c).padStart(2, '0')}${String(b).padStart(2, '0')}`; }
         if (/^\d{5}$/.test(id)) out.push({ id, name });
@@ -1215,6 +1236,91 @@
     }
     const seen = new Set();
     return out.filter(s => s.id[0] === String(grade) && !seen.has(s.id) && seen.add(s.id)).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  // 일정표 PDF 읽기: items = [{s, x, y, w}] (pdf.js 텍스트, y는 아래가 0)
+  function parseSchedulePdfItems(items) {
+    const it = items.filter(i => S(i.s)).map(i => ({ s: String(i.s), x: i.x, y: i.y, w: i.w || 0 })).sort((a, b) => b.y - a.y || a.x - b.x);
+    const joinLine = arr => { arr.sort((a, b) => a.x - b.x); let out = '', end = null; for (const t of arr) { if (end !== null && t.x - end > 2) out += ' '; out += t.s; end = t.x + t.w; } return out.trim(); };
+    const lines = arr => { const g = []; for (const t of arr.slice().sort((a, b) => b.y - a.y)) { const l = g.find(l => Math.abs(l.y - t.y) < 3); if (l) l.items.push(t); else g.push({ y: t.y, items: [t] }); } return g.sort((a, b) => b.y - a.y).map(l => ({ y: l.y, text: joinLine(l.items) })); };
+    // 날짜 머리글
+    const dates = [];
+    it.forEach((t, i) => {
+      const m = /^(\d{1,2})\/(\d{1,2})\s*\[?\s*(.)?\s*\]?$/.exec(t.s.trim()); if (!m) return;
+      let wd = m[3] && /[월화수목금토일]/.test(m[3]) ? m[3] : '';
+      const near = it.filter(o => Math.abs(o.y - t.y) < 2 && o.x > t.x && o.x < t.x + t.w + 30);
+      if (!wd) { const w = near.find(o => /^[월화수목금토일]$/.test(o.s.trim())); if (w) wd = w.s.trim(); }
+      const right = Math.max(t.x + t.w, ...near.map(o => o.x + o.w));
+      dates.push({ key: `${String(m[1]).padStart(2, '0')}-${String(m[2]).padStart(2, '0')}(${wd})`, cx: (t.x + right) / 2, y: t.y });
+    });
+    if (!dates.length) throw new Error('날짜 칸(예: 12/14[월])을 찾지 못했습니다.');
+    dates.sort((a, b) => a.cx - b.cx);
+    const headY = dates[0].y;
+    const bounds = dates.map((d, i) => { const prev = dates[i - 1], next = dates[i + 1]; const half = ((next ? next.cx : d.cx * 2 - prev.cx) - (prev ? prev.cx : d.cx * 2 - next.cx)) / 4; return { key: d.key, l: prev ? (prev.cx + d.cx) / 2 : d.cx - half * 1.0, r: next ? (d.cx + next.cx) / 2 : d.cx + half * 1.0 }; });
+    // 머리글 '학'·'교' 위치로 학년·교시 열 찾기
+    const hk = it.find(t => t.s.trim() === '학' && Math.abs(t.y - headY) < 20), gk = it.find(t => t.s.trim() === '교' && Math.abs(t.y - headY) < 20);
+    const noteTop = Math.max(...it.filter(t => /^※/.test(t.s.trim())).map(t => t.y), -1e9);
+    const body = it.filter(t => t.y < headY - 5 && t.y > noteTop + 2);
+    const digitsAt = (x0) => body.filter(t => /^\d$/.test(t.s.trim()) && Math.abs(t.x - x0) < 8);
+    const gradeLabels = hk ? digitsAt(hk.x).sort((a, b) => b.y - a.y) : [];
+    const periodLabels = gk ? digitsAt(gk.x).sort((a, b) => b.y - a.y) : [];
+    if (!periodLabels.length) throw new Error('교시 번호를 찾지 못했습니다.');
+    // 교시 → 학년: 번호가 1로 돌아가면 다음 학년
+    const rows = []; let gi = -1;
+    periodLabels.forEach(p => { const n = Number(p.s.trim()); if (n === 1 || gi < 0) gi++; rows.push({ grade: gradeLabels[gi] ? Number(gradeLabels[gi].s.trim()) : gi + 1, period: n, y: p.y }); });
+    rows.forEach((r, i) => { const up = rows[i - 1], dn = rows[i + 1]; r.top = up ? (up.y + r.y) / 2 : headY - 8; r.bot = dn ? (r.y + dn.y) / 2 : Math.max(noteTop + 2, r.y - (up ? (up.y - r.y) / 2 : 40)); });
+    const timeL = gk ? gk.x + 12 : 70, timeR = bounds[0].l - 1;
+    const out = { title: '', dates: dates.map(d => d.key), grades: {}, notes: [], arrive: '', totals: {} };
+    // 제목
+    out.title = lines(it.filter(t => t.y > headY + 20)).map(l => l.text).join(' ').replace(/\s+/g, ' ').trim();
+    for (const r of rows) {
+      const G = (out.grades[r.grade] = out.grades[r.grade] || { periods: {}, cells: {} });
+      const inRow = t => t.y <= r.top && t.y > r.bot;
+      // 시간
+      const tl = lines(body.filter(t => inRow(t) && t.x >= timeL && t.x < timeR)).map(l => l.text).join(' ');
+      const bm = /예비령\s*(\d{1,2}:\d{2})/.exec(tl), sm = /(\d{1,2}:\d{2})\s*[~∼-]\s*(\d{1,2}:\d{2})/.exec(tl);
+      G.periods[r.period] = { bell: bm ? bm[1] : '', start: sm ? sm[1] : '', end: sm ? sm[2] : '' };
+      // 칸
+      for (const b of bounds) {
+        const txt = lines(body.filter(t => inRow(t) && t.x + t.w / 2 >= b.l && t.x + t.w / 2 < b.r)).map(l => l.text).join(' ')
+          .replace(/\s+/g, ' ').replace(/\s*\(\s*/g, '(').replace(/\s*\)/g, ')').replace(/\s*\[\s*/g, '[').replace(/\s*\]/g, ']').trim();
+        if (!txt) continue;
+        const subs = []; const re = /([^()\[\]]+?)\((\d)\)(?:\(([\d\s\-~,]+)반\))?(?:\[(\d+)(?:명)?\])?/g; let m;
+        while ((m = re.exec(txt))) { const name = m[1].replace(/\s+/g, ' ').trim(); if (!name) continue; subs.push({ name, key: name.replace(/\s+/g, ''), credit: m[2], classes: m[3] ? m[3].replace(/\s+/g, '') : '', count: m[4] ? Number(m[4]) : 0 }); }
+        if (subs.length) G.cells[b.key + '|' + r.period] = subs;
+      }
+    }
+    // 안내 문구
+    const nl = lines(it.filter(t => t.y <= noteTop + 2)).map(l => l.text.replace(/^※\s*/, '').trim()).filter(Boolean);
+    nl.forEach(n => {
+      const a = /등교\s*시각\s*(\d{1,2})\s*:\s*(\d{2})/.exec(n);
+      if (a) { out.arrive = `${a[1].padStart(2, '0')}:${a[2]}`; let t; const re = /([1-3])\s*학년\s*(\d+)\s*명/g; while ((t = re.exec(n))) out.totals[t[1]] = Number(t[2]); }
+      else out.notes.push(n);
+    });
+    return out;
+  }
+  // 불러온 일정표대로 과목 위치 맞추기 계획: targets = [{subject, to}] (한 학년)
+  //  다른 시험과 부딪히면 잠시 빈 교시(9교시)에 옮겨 두었다가 제자리로
+  function planAlignMoves(g, targets) {
+    const clone = { grade: g.grade, timetable: { rows: g.timetable.rows.map(r => r.slice()), dataCols: g.timetable.dataCols.slice(), highlights: new Set() } };
+    const cur = subj => { const t = clone.timetable, h = t.rows[0].map(S); for (const c of t.dataCols) for (let r = 1; r < t.rows.length; r++) { const v = S(t.rows[r][c]); if (v && !v.includes('미응시') && v.split('\n')[0].trim() === subj) return h[c]; } return null; };
+    const moves = [], pending = targets.filter(t => cur(t.subject) && cur(t.subject) !== t.to), stuck = [];
+    let guard = 0;
+    while (pending.length && guard++ < 200) {
+      let progressed = false;
+      for (let i = 0; i < pending.length; i++) {
+        const tg = pending[i], from = cur(tg.subject); if (!from || from === tg.to) { pending.splice(i--, 1); continue; }
+        const mv = { grade: g.grade, subject: tg.subject, from, to: tg.to };
+        if (!checkSubjectMove(clone, mv).conflicts.length) { applySubjectMoves([clone], [mv]); moves.push(mv); pending.splice(i--, 1); progressed = true; }
+      }
+      if (!progressed && pending.length) {   // 서로 자리를 바꾸는 경우: 하나를 임시 교시로
+        const tg = pending[0], from = cur(tg.subject), tmp = from.slice(0, 8) + '9';
+        const mv = { grade: g.grade, subject: tg.subject, from, to: tmp };
+        if (checkSubjectMove(clone, mv).conflicts.length) { stuck.push(tg.subject); pending.shift(); continue; }
+        applySubjectMoves([clone], [mv]); moves.push(mv);
+      }
+    }
+    return { moves, stuck };
   }
 
   // 시험 일정표 데이터: 학년 × 교시 × 날짜 → 과목별 응시 인원
@@ -1367,7 +1473,7 @@
     return wb.xlsx.writeBuffer();
   }
 
-  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses };
+  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses, parseSchedulePdfItems, planAlignMoves };
   if (typeof module !== 'undefined') module.exports = root.ExamCore;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1379,7 +1485,7 @@ const C = window.ExamCore, S = C.S;
 const periodLabel = p => String(p).replace(/^(.*\))\s*(\d+)$/, '$1 $2교시');
 const roomLabel = r => /^[1-3]\d{2}$/.test(r) ? `${r[0]}학년 ${parseInt(r.slice(1), 10)}반` : r;
 const $ = s => document.querySelector(s);
-const KIND = { course: '강좌목록', roster: '고사실별 명렬표', timetable: '개인 시간표' };
+const KIND = { course: '강좌목록', roster: '고사실별 명렬표', timetable: '개인 시간표', students: '학생 명단' };
 let files = [];      // {id,name,rows,kind,grade,info}
 let result = null;
 let waitPlaces = {};  // '학년|교시' 또는 '학년|교시|반' → 장소
@@ -1432,6 +1538,7 @@ async function addFiles(fileList) {
   if (!window.XLSX) { toast('엑셀 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.'); return; }
   let added = 0, skipped = [];
   for (const f of list) {
+    if (/\.pdf$/i.test(f.name)) { await importSchedulePdf(f); continue; }
     try {
       const buf = await f.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array', cellDates: false });
@@ -1461,6 +1568,7 @@ function fileInfo(f) {
   if (f.kind === 'course') return n + '개 강좌';
   if (f.kind === 'roster') return n + '행';
   if (f.kind === 'timetable') { const h = f.rows[0].map(S); return n + '명 · ' + h.filter(x => /^\d{2}-\d{2}\(/.test(x)).length + '개 교시'; }
+  if (f.kind === 'students') return C.parseStudentRows(f.rows, f.grade || 1).length + '명';
   return '<span style="color:var(--warn)">종류를 골라 주세요</span>';
 }
 
@@ -1497,10 +1605,13 @@ function gradeSets() {
 function renderReady() {
   const sets = gradeSets(), grades = Object.keys(sets).sort();
   const r = $('#ready');
-  r.classList.toggle('hidden', !grades.length);
-  r.innerHTML = grades.map(g => `<div class="g"><b>${g}학년</b>${Object.entries(KIND).map(([k, v]) => `<span class="${sets[g][k] ? 'ok' : 'no'}">${sets[g][k] ? '✓' : '○'} ${v}</span>`).join(' &nbsp; ')}</div>`).join('');
+  r.innerHTML = grades.map(g => sets[g].students && !sets[g].timetable
+      ? `<div class="g"><b>${g}학년</b><span class="ok">✓ 학생 명단</span> <span class="muted">(고정 수업: 일정표 + 명단으로 좌석표)</span></div>`
+      : `<div class="g"><b>${g}학년</b>${['course', 'roster', 'timetable'].map(k => `<span class="${sets[g][k] ? 'ok' : 'no'}">${sets[g][k] ? '✓' : '○'} ${KIND[k]}</span>`).join(' &nbsp; ')}</div>`).join('') +
+    (schedImport ? `<div class="g"><b>일정표</b><span class="ok">✓ ${esc(schedImport.title || 'PDF')}</span></div>` : '');
+  r.classList.toggle('hidden', !grades.length && !schedImport);
   const dups = grades.flatMap(g => [...new Set(sets[g]._dup)].map(k => g + '학년 ' + KIND[k]));
-  const runnable = grades.some(g => sets[g].timetable) && !dups.length;
+  const runnable = grades.some(g => sets[g].timetable || sets[g].students) && !dups.length;
   $('#runBtn').disabled = !runnable;
   const lacking = grades.filter(g => sets[g].timetable && (!sets[g].course || !sets[g].roster));
   $('#runHint').textContent = !files.length ? '파일을 먼저 올려 주세요.'
@@ -1523,8 +1634,18 @@ function run(keepView) {
   const sets = gradeSets();
   const grades = [];
   const warnings = [];
+  // 학생 명단 파일(시간표가 없는 학년) → 직접 입력 학년의 명단으로
+  for (const g of Object.keys(sets)) {
+    const s = sets[g]; if (!s.students || s.timetable) continue;
+    const list = C.parseStudentRows(s.students.rows, Number(g));
+    if (!list.length) continue;
+    schedCfg.manual = schedCfg.manual || {};
+    if (!schedCfg.manual[g]) { schedCfg.manual[g] = { total: '', cells: {} }; schedCfg.gradePeriods = Object.assign({}, schedCfg.gradePeriods, { [g]: (schedCfg.gradePeriods || {})[g] || 2 }); }
+    schedCfg.manual[g].students = list; saveSched();
+  }
   for (const g of Object.keys(sets).sort()) {
     const s = sets[g];
+    if (!s.timetable && !s.course && !s.roster) continue;
     const out = { grade: Number(g) };
     if (s.course) out.course = C.processCourses(s.course.rows);
     if (s.roster) {
@@ -2326,6 +2447,8 @@ function schedSD() {
     it.disp = dispOf(g.grade, it.subject);
     it.show = g.manual ? !!it.count && (schedCfg.showAll || it.partial || !g.total || it.count < g.total) : (schedCfg.showAll || it.count < g.total);
   }); });
+  // 시험이 하나도 없는 날짜 열은 뺌(일정표대로 옮겨 비게 된 날 등). 직접 추가한 날짜는 남김
+  sd.dates = sd.dates.filter(d => sd.grades.some(g => Object.keys(g.cells).some(k => k.startsWith(d + '|') && g.cells[k].length)));
   (schedCfg.extraDates || []).forEach(d => { if (!sd.dates.includes(d)) sd.dates.push(d); });
   const md = d => Number(d.slice(0, 2)) * 100 + Number(d.slice(3, 5));
   sd.dates.sort((a, b) => md(a) - md(b));
@@ -2424,6 +2547,7 @@ function renderSched() {
   $('#schedCredits').querySelectorAll('input.cr').forEach(inp => inp.addEventListener('change', () => { schedCfg.credits[inp.dataset.k] = inp.value.trim(); saveSched(); renderSched(); }));
   $('#schedCredits').querySelectorAll('input.dn').forEach(inp => inp.addEventListener('change', () => { schedCfg.dispNames = Object.assign({}, schedCfg.dispNames, { [inp.dataset.k]: inp.value.trim() }); if (!inp.value.trim()) delete schedCfg.dispNames[inp.dataset.k]; saveSched(); renderSched(); }));
   renderMoves();
+  renderImport();
 }
 // ---------- 날짜 바꾸기 ----------
 function toDateKey(v) { const dt = new Date(v + 'T00:00:00'); return `${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}(${WD[dt.getDay()]})`; }
@@ -2462,6 +2586,83 @@ function changeDate(cur, nd) {
 
 function clearPick() { if (pickChip) pickChip.classList.remove('sel'); pickChip = null; document.querySelectorAll('td.slot.pick').forEach(td => td.classList.remove('pick')); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') clearPick(); });
+// ---------- 일정표 PDF 불러오기 ----------
+let schedImport = null;   // 마지막으로 불러온 일정표 PDF 내용
+async function pdfItems(file) {
+  if (!window.pdfjsLib) throw new Error('PDF 읽기 도구를 불러오지 못했습니다. 새로고침해 주세요.');
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const page = await doc.getPage(1), tc = await page.getTextContent();
+  return tc.items.map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width }));
+}
+async function importSchedulePdf(file) {
+  let P;
+  try { P = C.parseSchedulePdfItems(await pdfItems(file)); }
+  catch (e) { toast('일정표 PDF를 읽지 못했습니다: ' + e.message, 6000); return; }
+  schedImport = P;
+  if (P.title) schedCfg.title = P.title;
+  if (P.arrive) schedCfg.arrive = P.arrive;
+  if (P.notes.length) schedCfg.notes = P.notes.join('\n');
+  // 시간: 교시별 시작·시험 시간, 기본 시험 시간과 예비령(시작 몇 분 전)은 가장 흔한 값
+  const per = {}; Object.values(P.grades).forEach(G => Object.entries(G.periods).forEach(([p, t]) => { if (t.start && !per[p]) per[p] = t; }));
+  const durs = [], bells = [];
+  for (const [p, t] of Object.entries(per)) { const s0 = toMin(t.start), e0 = toMin(t.end), b0 = toMin(t.bell); if (s0 !== null && e0 !== null) durs.push(e0 - s0); if (s0 !== null && b0 !== null) bells.push(s0 - b0); }
+  const mode = a => { const c = {}; a.forEach(v => c[v] = (c[v] || 0) + 1); const e = Object.entries(c).sort((x, y) => y[1] - x[1])[0]; return e ? Number(e[0]) : null; };
+  if (durs.length) schedCfg.dur = mode(durs);
+  if (bells.length) schedCfg.bellBefore = mode(bells);
+  schedCfg.times = {};
+  for (const [p, t] of Object.entries(per)) { const s0 = toMin(t.start), e0 = toMin(t.end); schedCfg.times[p] = { start: t.start }; if (s0 !== null && e0 !== null && e0 - s0 !== schedCfg.dur) schedCfg.times[p].dur = e0 - s0; }
+  // 학점·이름(띄어쓰기), 학년별 과목
+  const loaded = new Set(((result && result.grades) || []).filter(g => g.timetable && !g.synthetic).map(g => g.grade));
+  files.filter(f => f.kind === 'timetable' && f.grade).forEach(f => loaded.add(f.grade));
+  schedCfg.credits = schedCfg.credits || {}; schedCfg.dispNames = schedCfg.dispNames || {}; schedCfg.manual = schedCfg.manual || {};
+  for (const [gk, G] of Object.entries(P.grades)) {
+    const g = Number(gk);
+    Object.values(G.cells).flat().forEach(sj => { schedCfg.credits[g + '|' + sj.key] = sj.credit; if (/\s/.test(sj.name)) schedCfg.dispNames[g + '|' + sj.key] = sj.name; });
+    if (loaded.has(g)) continue;   // 시간표 파일이 있는 학년은 'PDF대로 맞추기'로
+    const prev = schedCfg.manual[g] || {};
+    const cells = {}; for (const [k, list] of Object.entries(G.cells)) cells[k] = list.map(sj => ({ subject: sj.key, classes: sj.classes, count: sj.classes ? '' : (sj.count || '') }));
+    schedCfg.manual[g] = { total: P.totals[g] || prev.total || '', cells, students: prev.students || [] };
+    schedCfg.gradePeriods = Object.assign({}, schedCfg.gradePeriods, { [g]: Math.max(...Object.keys(G.periods).map(Number)) });
+  }
+  saveSched();
+  $('#schedTitle').value = schedCfg.title; $('#schedArrive').value = schedCfg.arrive; $('#schedNotes').value = schedCfg.notes; $('#schedDur').value = schedCfg.dur; $('#schedBell').value = schedCfg.bellBefore;
+  toast(`일정표를 불러왔습니다: ${P.title || file.name} (${P.dates.length}일, ${Object.keys(P.grades).map(g => g + '학년').join('·')})`, 4500);
+  renderReady();
+  if (result) recompute();
+}
+$('#schedPdfIn').addEventListener('change', async e => { const f = e.target.files[0]; if (f) await importSchedulePdf(f); e.target.value = ''; });
+// 시간표가 있는 학년: PDF와 과목 위치 비교 → 맞추기
+function importDiff() {
+  if (!schedImport || !result) return [];
+  const out = [];
+  for (const g of result.grades.filter(x => x.timetable && !x.synthetic)) {
+    const G = schedImport.grades[g.grade]; if (!G) continue;
+    const t = g.timetable, h = t.rows[0].map(S), where = {};
+    for (const c of t.dataCols) for (let r = 1; r < t.rows.length; r++) { const v = S(t.rows[r][c]); if (v && !v.includes('미응시')) { const sj = v.split('\n')[0].trim(); if (!where[sj]) where[sj] = h[c]; } }
+    const targets = [], unknown = [];
+    for (const [k, list] of Object.entries(G.cells)) for (const sj of list) { const to = k.replace('|', ''); if (!where[sj.key]) unknown.push(sj.name); else if (where[sj.key] !== to) targets.push({ subject: sj.key, to, from: where[sj.key] }); }
+    out.push({ g, targets, unknown });
+  }
+  return out;
+}
+function renderImport() {
+  const box = $('#importBox');
+  box.classList.toggle('hidden', !schedImport);
+  if (!schedImport) { box.innerHTML = ''; return; }
+  const P = schedImport, diffs = importDiff();
+  const manualG = Object.keys(P.grades).filter(g => !(result && result.grades.some(x => x.grade == g && x.timetable && !x.synthetic)));
+  box.innerHTML = `<div class="row"><b>불러온 일정표</b><span class="muted" style="font-size:12.5px">${esc(P.title)} · ${P.dates.map(C.schedDateLabel).join(', ')}</span><span class="spacer"></span><button class="x" id="importClose" title="닫기">×</button></div>` +
+    (manualG.length ? `<div style="font-size:13px;margin-top:6px">✓ ${manualG.map(g => `${g}학년 ${Object.values(P.grades[g].cells).flat().length}과목`).join(', ')}을 일정표에 넣었습니다. ${manualG.some(g => !((schedCfg.manual[g] || {}).students || []).length) ? '<span class="muted">명단을 넣으면 좌석표·봉투도 만들어집니다.</span>' : ''}</div>` : '') +
+    diffs.map(d => `<div class="row" style="margin-top:6px;font-size:13px">${d.targets.length ? `<span>${d.g.grade}학년: PDF와 시험 위치가 다른 과목 <b>${d.targets.length}개</b> <span class="muted">(${d.targets.slice(0, 3).map(x => `${esc(x.subject)} ${periodLabel(x.from)}→${periodLabel(x.to)}`).join(', ')}${d.targets.length > 3 ? ' 등' : ''})</span></span><button class="small primary alignBtn" data-g="${d.g.grade}">PDF대로 맞추기</button>` : `<span>✓ ${d.g.grade}학년 과목 위치가 PDF와 같습니다.</span>`}${d.unknown.length ? `<span style="color:var(--warn);font-size:12.5px">PDF에만 있는 과목: ${d.unknown.map(esc).join(', ')}</span>` : ''}</div>`).join('');
+  box.querySelector('#importClose').addEventListener('click', () => { schedImport = null; renderImport(); renderReady(); });
+  box.querySelectorAll('.alignBtn').forEach(b => b.addEventListener('click', () => {
+    const d = diffs.find(x => x.g.grade === +b.dataset.g);
+    const plan = C.planAlignMoves(d.g, d.targets);
+    subjMoves.push(...plan.moves);
+    recompute(`${d.g.grade}학년 과목 ${d.targets.length - plan.stuck.length}개를 PDF 일정대로 옮겼습니다.${plan.stuck.length ? ` 옮기지 못한 과목: ${plan.stuck.join(', ')}` : ''}`);
+  }));
+}
+
 // 직접 입력 학년이 바뀌면: 명단이 있으면 전체 다시 계산(좌석표 등), 없으면 일정표만
 function manualChanged(g) {
   saveSched();
