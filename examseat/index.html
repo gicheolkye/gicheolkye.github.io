@@ -991,20 +991,35 @@
     if (!t.dataCols.length) t.dataCols = [first];
     resortCols(t);
   }
-  // 시험이 하나도 없는 날짜의 열(전부 미응시)은 시간표에서 지우기
-  function pruneEmptyDates(t, keep) {
+  // 시험이 하나도 없는 교시 열(전부 미응시)은 시간표에서 지우기 → 날짜가 통째로 비면 그 날짜도 사라짐
+  function pruneEmptyDates(t) {
     if (!t || !t.dataCols.length) return [];
-    const h = t.rows[0].map(S), byDate = {};
-    for (const c of t.dataCols) { const m = /^(\d{2}-\d{2}\(.\))/.exec(h[c]); if (m) (byDate[m[1]] = byDate[m[1]] || []).push(c); }
+    const h = t.rows[0].map(S);
     const has = c => t.rows.some((r, i) => i > 0 && S(r[c]) && !S(r[c]).includes('미응시'));
-    const gone = Object.keys(byDate).filter(d => !(keep || []).includes(d) && !byDate[d].some(has));
-    if (!gone.length) return [];
-    const drop = new Set(gone.flatMap(d => byDate[d]));
+    const drop = new Set(t.dataCols.filter(c => !has(c)));
+    if (!drop.size) return [];
     const first = Math.min(...t.dataCols);
     t.rows = t.rows.map(row => row.filter((_, i) => !drop.has(i)));
     t.dataCols = t.dataCols.filter(c => !drop.has(c)).map((_, k) => first + k);
     t.highlights = computeHighlights(t.rows, t.dataCols);
-    return gone;
+    return [...drop].map(c => h[c]);
+  }
+  // 과목코드 (2026학년도 과목코드목록)
+  const SUBJ_CODES = (() => {
+    const src = `공통국어1,2 01|문학 02|독서와작문 03|언어와매체 04|심화국어 05|화법과작문 06|문학과영상 07|매체의사소통 08|공통수학1,2 10|기하 11|대수 12|미적분Ⅰ 13|인공지능수학 14|미적분 15|확률과통계 16|경제수학 17|공통영어1,2 20|영어Ⅰ(Ⅱ) 21|영어독해와작문 22|진로영어 23|심화영어 24|영어발표와토론 25|통합사회1,2 30|정치 31|정치와법 32|사회와문화 33|사회문제탐구 34|한국지리 35|세계시민과지리 36|도시의미래탐구 37|한국사1,2 40|동아시아사 41|세계사 42|역사로탐구하는현대세계 43|생활과윤리 45|현대사회와윤리 46|인문학과윤리 47|통합과학1,2 50|과학탐구실험1,2 51|물리학 52|화학 53|생명과학 54|지구과학 55|역학과에너지 56|물질과에너지 57|세포와물질대사 58|지구시스템과학 59|물리학Ⅱ 60|화학Ⅱ 61|생명과학Ⅱ 62|지구과학Ⅱ 63|과학과제연구 64|고급화학 65|체육1,2 70|스포츠생활1 71|스포츠생활2 72|운동과건강 73|스포츠생활 74|음악 75|미술 76|정보 80|로봇과공학세계 81|지식재산일반 82|일본어 84|일본어회화 85|일본어Ⅱ 86|중국어 87|중국어회화 88|중국어Ⅱ 89|한문Ⅱ 90`;
+    const m = {};
+    for (const e of src.split('|')) {
+      const [name, code] = e.split(' ');
+      let r;
+      if ((r = /^(.*?)1,2$/.exec(name))) { m[r[1]] = m[r[1] + '1'] = m[r[1] + '2'] = code; }
+      else if ((r = /^(.*?)Ⅰ\(Ⅱ\)$/.exec(name))) { m[r[1] + 'Ⅰ'] = m[r[1] + 'Ⅱ'] = code; }
+      else m[name] = code;
+    }
+    return m;
+  })();
+  function subjectCode(subj) {
+    const n = S(subj).replace(/\s+/g, '').replace(/I{2}$|Ⅱ$/, 'Ⅱ').replace(/(?<!I)I$/, 'Ⅰ');
+    return SUBJ_CODES[n] || SUBJ_CODES[n.replace(/[ⅠⅡ]$/, m => m === 'Ⅰ' ? '1' : '2')] || '';
   }
   // 열을 날짜·교시 순으로 다시 정렬
   function resortCols(t) {
@@ -1510,7 +1525,7 @@
     return wb.xlsx.writeBuffer();
   }
 
-  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses, parseSchedulePdfItems, planAlignMoves, applyExtraExams, pruneEmptyDates };
+  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses, parseSchedulePdfItems, planAlignMoves, applyExtraExams, pruneEmptyDates, subjectCode };
   if (typeof module !== 'undefined') module.exports = root.ExamCore;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1706,7 +1721,7 @@ function run(keepView) {
     const rep = C.applyExtraExams(g, ex.cells);
     if (rep.clash.length) warnings.push({ kind: 'move', label: '추가 과목', title: `${g.grade}학년 일정표에서 추가한 과목`, body: `그 시간에 이미 다른 시험이 있어 넣지 못한 학생 ${rep.clash.length}명 (${esc(rep.clash.slice(0, 3).join(', '))}${rep.clash.length > 3 ? ' 등' : ''}).`, go: { tab: 'sched' }, goText: '① 일정표에서 확인하기' });
   }
-  // 과목을 옮겨 시험이 하나도 없게 된 날짜는 개인 시간표에서 지움 (미응시만 남은 열 없애기)
+  // 과목을 옮겨 시험이 하나도 없게 된 교시·날짜는 개인 시간표에서 지움 (미응시만 남은 열 없애기)
   for (const g of grades) if (g.timetable) C.pruneEmptyDates(g.timetable);
   // 직접 입력 학년 중 명단이 있는 학년(고정 수업만): 명단 + 일정표로 시간표 만들기
   for (const [gk, m] of Object.entries(schedCfg.manual || {})) {
@@ -2026,7 +2041,7 @@ function selectedEnvelopes() {
 }
 function subjInfo(grade, subj) {
   const k = grade + '|' + subj, c = envCfg.subj[k] || {};
-  return { code: c.code || '', pages: c.pages || '', teacher: c.teacher !== undefined ? c.teacher : (tMap[k] || '') };
+  return { code: c.code || C.subjectCode(subj), pages: c.pages || '', teacher: c.teacher !== undefined ? c.teacher : (tMap[k] || '') };
 }
 function renderEnvTab(keepView) {
   tMap = teacherMap();
