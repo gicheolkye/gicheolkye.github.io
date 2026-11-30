@@ -991,6 +991,21 @@
     if (!t.dataCols.length) t.dataCols = [first];
     resortCols(t);
   }
+  // 시험이 하나도 없는 날짜의 열(전부 미응시)은 시간표에서 지우기
+  function pruneEmptyDates(t, keep) {
+    if (!t || !t.dataCols.length) return [];
+    const h = t.rows[0].map(S), byDate = {};
+    for (const c of t.dataCols) { const m = /^(\d{2}-\d{2}\(.\))/.exec(h[c]); if (m) (byDate[m[1]] = byDate[m[1]] || []).push(c); }
+    const has = c => t.rows.some((r, i) => i > 0 && S(r[c]) && !S(r[c]).includes('미응시'));
+    const gone = Object.keys(byDate).filter(d => !(keep || []).includes(d) && !byDate[d].some(has));
+    if (!gone.length) return [];
+    const drop = new Set(gone.flatMap(d => byDate[d]));
+    const first = Math.min(...t.dataCols);
+    t.rows = t.rows.map(row => row.filter((_, i) => !drop.has(i)));
+    t.dataCols = t.dataCols.filter(c => !drop.has(c)).map((_, k) => first + k);
+    t.highlights = computeHighlights(t.rows, t.dataCols);
+    return gone;
+  }
   // 열을 날짜·교시 순으로 다시 정렬
   function resortCols(t) {
     const first = t.dataCols.length ? Math.min(...t.dataCols) : t.rows[0].length;
@@ -1495,7 +1510,7 @@
     return wb.xlsx.writeBuffer();
   }
 
-  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses, parseSchedulePdfItems, planAlignMoves, applyExtraExams };
+  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses, parseSchedulePdfItems, planAlignMoves, applyExtraExams, pruneEmptyDates };
   if (typeof module !== 'undefined') module.exports = root.ExamCore;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1691,11 +1706,13 @@ function run(keepView) {
     const rep = C.applyExtraExams(g, ex.cells);
     if (rep.clash.length) warnings.push({ kind: 'move', label: '추가 과목', title: `${g.grade}학년 일정표에서 추가한 과목`, body: `그 시간에 이미 다른 시험이 있어 넣지 못한 학생 ${rep.clash.length}명 (${esc(rep.clash.slice(0, 3).join(', '))}${rep.clash.length > 3 ? ' 등' : ''}).`, go: { tab: 'sched' }, goText: '① 일정표에서 확인하기' });
   }
+  // 과목을 옮겨 시험이 하나도 없게 된 날짜는 개인 시간표에서 지움 (미응시만 남은 열 없애기)
+  for (const g of grades) if (g.timetable) C.pruneEmptyDates(g.timetable);
   // 직접 입력 학년 중 명단이 있는 학년(고정 수업만): 명단 + 일정표로 시간표 만들기
   for (const [gk, m] of Object.entries(schedCfg.manual || {})) {
     const grade = Number(gk);
     if (!m.students || !m.students.length || grades.some(g => g.grade === grade)) continue;
-    const fg = C.buildFixedGrade(grade, m.students, m.cells);
+    const fg = C.buildFixedGrade(grade, m.students, Object.fromEntries(Object.entries(m.cells || {}).map(([k, v]) => [k, (v || []).filter(it => !it.study)])));
     if (fg.timetable.dataCols.length) {
       grades.push(fg);
       if (fg.clash.length) warnings.push({ kind: 'move', label: '일정 겹침', title: `${grade}학년 (직접 입력)`, body: `같은 시간에 시험이 두 개 잡힌 학생 ${fg.clash.length}명이 있습니다 (${esc(fg.clash.slice(0, 3).join(', '))}${fg.clash.length > 3 ? ' 등' : ''}). 대상 반을 확인하세요. 앞 과목으로 넣었습니다.`, go: { tab: 'sched' }, goText: '① 일정표에서 확인하기' });
@@ -2451,7 +2468,7 @@ function renderLogoPrev() { const src = logoSrc(), im = $('#schedLogoPrev'); im.
 renderLogoPrev();
 const creditOf = (g, subj, sd) => { const k = g + '|' + subj; if (schedCfg.credits[k] !== undefined) return schedCfg.credits[k]; const gg = sd && sd.grades.find(x => x.grade === g); return gg && gg.credits[subj] ? String(gg.credits[subj]) : ''; };
 const WD = '일월화수목금토';
-const dispOf = (g, subj) => { const v = (schedCfg.dispNames || {})[g + '|' + subj]; return v ? v : C.spaceSubject(subj); };
+const dispOf = (g, subj) => { if (subj === '전체자습') return '전체 자습'; const v = (schedCfg.dispNames || {})[g + '|' + subj]; return v ? v : C.spaceSubject(subj); };
 function schedSD() {
   const sd = C.scheduleData(result.grades.filter(g => !g.synthetic));
   // 직접 입력한 학년(예: 이동수업이 없는 1학년)
@@ -2463,6 +2480,7 @@ function schedSD() {
       const studs = m.students || [];
       cells[key] = list.map(it => {
         const set = C.parseClasses(it.classes);
+        if (it.study) return { subject: it.subject, count: 0, manual: true, study: true, partial: !!set, note: set ? `(${String(it.classes).replace(/반/g, '').trim()}반)` : '' };
         const count = studs.length ? studs.filter(st => !set || set.has(parseInt(st.id.slice(1, 3), 10))).length : (Number(it.count) || 0);
         return { subject: it.subject, count, manual: true, partial: !!set, note: set ? `(${String(it.classes).replace(/반/g, '').trim()}반)` : '' };
       });
@@ -2480,8 +2498,8 @@ function schedSD() {
       const cell = (g.cells[key] = g.cells[key] || []);
       const have = cell.find(x => x.subject === it.subject);
       if (have) { have.extra = true; have.note = note; have.partial = !!set; continue; }
-      const count = it.count ? Number(it.count) : (tg ? tg.timetable.rows.slice(1).filter(r => !set || set.has(parseInt(S(r[1]).slice(1, 3), 10))).length : 0);
-      cell.push({ subject: it.subject, count, extra: true, schedOnly: true, partial: !!set, note });
+      const count = it.study ? 0 : it.count ? Number(it.count) : (tg ? tg.timetable.rows.slice(1).filter(r => !set || set.has(parseInt(S(r[1]).slice(1, 3), 10))).length : 0);
+      cell.push({ subject: it.subject, count, extra: true, schedOnly: true, study: !!it.study, partial: !!set, note });
       const d = key.split('|')[0], p = Number(key.split('|')[1]); if (!sd.dates.includes(d)) sd.dates.push(d); g.maxExamP = Math.max(g.maxExamP, p);
     }
   }
@@ -2553,19 +2571,20 @@ function renderSched() {
     const isManual = !!(schedCfg.manual || {})[td.dataset.grade] && !result.grades.some(x => x.grade == td.dataset.grade && x.timetable && !x.synthetic);
     f.innerHTML = '<input placeholder="과목명" style="width:96px;font-size:12px;padding:2px 4px"><input placeholder="대상 반" style="width:62px;font-size:12px;padding:2px 4px" title="일부 반만 볼 때 (예: 1-5, 6-10, 1,3,5). 비우면 전체"><input placeholder="인원" type="number" style="width:46px;font-size:12px;padding:2px 4px" title="일정표에 표시할 인원(선택). 비우면 자동">' +
       (isManual ? '' : '<label style="font-size:11.5px;display:flex;gap:3px;align-items:center;white-space:nowrap" title="켜면 대상 반 학생들이 그 시간에 자기 반 교실에서 시험 → 개인 시간표·좌석표·봉투에 반영"><input type="checkbox" checked style="width:auto">반 교실 시험으로</label>') +
-      '<button class="small" style="padding:1px 6px;font-size:12px">추가</button>';
-    td.appendChild(f); const i1 = f.children[0], i3 = f.children[1], i2 = f.children[2], seatCb = f.querySelector('input[type=checkbox]'), bt = f.querySelector('button');
+      '<button class="small" style="padding:1px 6px;font-size:12px">추가</button><button class="small mStudy" style="padding:1px 6px;font-size:12px" title="이 시간을 전체 자습으로 일정표에 표시 (대상 반을 적으면 그 반만)">전체 자습</button>';
+    td.appendChild(f); const i1 = f.children[0], i3 = f.children[1], i2 = f.children[2], seatCb = f.querySelector('input[type=checkbox]'), bt = f.querySelector('button'), stBt = f.querySelector('.mStudy');
     i1.focus();
-    const add = () => {
-      const name = i1.value.trim(); if (!name) return; const key = td.dataset.slot.slice(0, 8) + '|' + td.dataset.slot.slice(8), g = td.dataset.grade;
-      if (isManual) { const m = schedCfg.manual[g]; (m.cells[key] = m.cells[key] || []).push({ subject: name, classes: i3.value.trim(), count: i2.value.trim() }); manualChanged(g); return; }
+    const add = (study) => {
+      const name = study ? '전체자습' : i1.value.trim(); if (!name) return; const key = td.dataset.slot.slice(0, 8) + '|' + td.dataset.slot.slice(8), g = td.dataset.grade;
+      if (isManual) { const m = schedCfg.manual[g]; (m.cells[key] = m.cells[key] || []).push(study ? { subject: name, classes: i3.value.trim(), study: true } : { subject: name, classes: i3.value.trim(), count: i2.value.trim() }); manualChanged(g); return; }
       schedCfg.extra = schedCfg.extra || {}; const ex = (schedCfg.extra[g] = schedCfg.extra[g] || { cells: {} });
-      (ex.cells[key] = ex.cells[key] || []).push({ subject: name.replace(/\s+/g, ''), classes: i3.value.trim(), count: i2.value.trim(), seat: seatCb ? seatCb.checked : true });
+      (ex.cells[key] = ex.cells[key] || []).push(study ? { subject: name, classes: i3.value.trim(), study: true, seat: false } : { subject: name.replace(/\s+/g, ''), classes: i3.value.trim(), count: i2.value.trim(), seat: seatCb ? seatCb.checked : true });
       if (/\s/.test(name)) schedCfg.dispNames = Object.assign({}, schedCfg.dispNames, { [g + '|' + name.replace(/\s+/g, '')]: name });
-      saveSched(); recompute(`${g}학년 ${name}: ${periodLabel(td.dataset.slot)}에 넣었습니다.`);
+      saveSched(); recompute(`${g}학년 ${study ? '전체 자습' : name}: ${periodLabel(td.dataset.slot)}에 넣었습니다.`);
     };
     [seatCb].filter(Boolean).forEach(x => x.addEventListener('click', ev => ev.stopPropagation()));
     bt.addEventListener('click', ev => { ev.stopPropagation(); add(); });
+    stBt.addEventListener('click', ev => { ev.stopPropagation(); add(true); });
     [i1, i2, i3].forEach(i => { i.addEventListener('click', ev => ev.stopPropagation()); i.addEventListener('keydown', ev => { if (ev.key === 'Enter') add(); if (ev.key === 'Escape') f.remove(); }); });
   }));
   tbl.querySelectorAll('.mChipDel').forEach(b => b.addEventListener('click', e => {
