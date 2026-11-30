@@ -1635,6 +1635,7 @@ async function addFiles(fileList) {
   renderFiles();
   if (skipped.length) toast('알아볼 수 없는 파일: ' + skipped.join(', '), 4000);
   else if (added) toast(added + '개 시트를 읽었습니다.');
+  if (pdfNotice) { const m = pdfNotice; pdfNotice = ''; setTimeout(() => toast(m, 10000), 50); }
 }
 
 function fileInfo(f) {
@@ -2726,16 +2727,39 @@ function clearPick() { if (pickChip) pickChip.classList.remove('sel'); pickChip 
 document.addEventListener('keydown', e => { if (e.key === 'Escape') clearPick(); });
 document.addEventListener('click', e => { if (pickChip && !e.target.closest('#schedGrid')) clearPick(); });
 // ---------- 일정표 PDF 불러오기 ----------
-let schedImport = null;   // 마지막으로 불러온 일정표 PDF 내용
+let schedImport = null, pdfNotice = '';   // 마지막으로 불러온 일정표 PDF 내용
 async function pdfItems(file) {
   if (!window.pdfjsLib) throw new Error('PDF 읽기 도구를 불러오지 못했습니다. 새로고침해 주세요.');
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  let embedded = null;
+  try { const md = await doc.getMetadata(), kw = String((md.info || {}).Keywords || ''); const m = /EXAMSEAT1:([A-Za-z0-9+/=]+)/.exec(kw); if (m) embedded = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1]), ch => ch.charCodeAt(0)))); } catch (e) {}
   const page = await doc.getPage(1), tc = await page.getTextContent();
-  return tc.items.map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width }));
+  const items = tc.items.map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width }));
+  items.embedded = embedded;
+  return items;
+}
+// 이 생성기에서 만든 일정표 PDF에 넣어 두는 내용 (그림 PDF라 글자가 없으므로, 다시 불러올 수 있게)
+function schedEmbedData() {
+  const sd = schedSD(), P = { v: 1, title: schedCfg.title || '', arrive: schedCfg.arrive || '', notes: (schedCfg.notes || '').split('\n').map(x => x.trim()).filter(Boolean), dates: sd.dates.slice().sort((a, b) => C.slotKey(a + '1') - C.slotKey(b + '1')), totals: {}, grades: {} };
+  for (const g of sd.grades) {
+    P.totals[g.grade] = g.total;
+    const G = (P.grades[g.grade] = { periods: {}, cells: {} });
+    for (let p = 1; p <= g.maxP; p++) { const t = timeOf(p); G.periods[p] = { bell: t.bell || '', start: t.start || '', end: t.end || '' }; }
+    for (const [k, list] of Object.entries(g.cells)) {
+      const subs = (list || []).filter(it => it.count || it.study || it.manual || it.extra).map(it => ({ name: it.disp || dispOf(g.grade, it.subject), key: it.subject, credit: creditOf(g.grade, it.subject, sd), classes: String(it.note || '').replace(/[()반\s]/g, ''), count: it.show ? it.count : 0, study: !!it.study || undefined }));
+      if (subs.length) G.cells[k] = subs;
+    }
+  }
+  return 'EXAMSEAT1:' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(P))));
 }
 async function importSchedulePdf(file) {
   let P;
-  try { P = C.parseSchedulePdfItems(await pdfItems(file)); }
+  try {
+    const items = await pdfItems(file);
+    if (items.embedded) P = items.embedded;
+    else if (!items.some(i => String(i.s).trim())) { pdfNotice = '이 PDF에는 글자가 없습니다(그림으로만 된 PDF). 예전 버전 생성기에서 만든 일정표 PDF라면, 일정표 탭에서 PDF를 다시 받아 그 파일을 불러와 주세요.'; toast('이 PDF에는 글자가 없습니다(그림으로만 된 PDF). 예전 버전 생성기에서 만든 일정표 PDF라면, 일정표 탭에서 PDF를 다시 받아 그 파일을 불러와 주세요. 한글·엑셀에서 PDF로 저장한 일정표는 그대로 읽을 수 있습니다.', 9000); return; }
+    else P = C.parseSchedulePdfItems(items);
+  }
   catch (e) { toast('일정표 PDF를 읽지 못했습니다: ' + e.message, 6000); return; }
   schedImport = P;
   if (P.title) schedCfg.title = P.title;
@@ -2757,9 +2781,14 @@ async function importSchedulePdf(file) {
   for (const [gk, G] of Object.entries(P.grades)) {
     const g = Number(gk);
     Object.values(G.cells).flat().forEach(sj => { schedCfg.credits[g + '|' + sj.key] = sj.credit; if (/\s/.test(sj.name)) schedCfg.dispNames[g + '|' + sj.key] = sj.name; });
-    if (loaded.has(g)) continue;   // 시간표 파일이 있는 학년은 'PDF대로 맞추기'로
+    const isStudyName = sj => sj.study || sj.key === '전체자습';
+    if (loaded.has(g)) {   // 시간표 파일이 있는 학년은 'PDF대로 맞추기'로, 전체 자습은 바로 넣음
+      const ex = (schedCfg.extra = schedCfg.extra || {})[g] = (schedCfg.extra || {})[g] || { cells: {} };
+      for (const [k, list] of Object.entries(G.cells)) for (const sj of list.filter(isStudyName)) { const cur = (ex.cells[k] = ex.cells[k] || []); if (!cur.some(x => x.study && x.classes === sj.classes)) cur.push({ subject: '전체자습', classes: sj.classes, study: true, seat: false }); }
+      continue;
+    }
     const prev = schedCfg.manual[g] || {};
-    const cells = {}; for (const [k, list] of Object.entries(G.cells)) cells[k] = list.map(sj => ({ subject: sj.key, classes: sj.classes, count: sj.classes ? '' : (sj.count || '') }));
+    const cells = {}; for (const [k, list] of Object.entries(G.cells)) cells[k] = list.map(sj => isStudyName(sj) ? { subject: '전체자습', classes: sj.classes, study: true } : ({ subject: sj.key, classes: sj.classes, count: sj.classes ? '' : (sj.count || '') }));
     schedCfg.manual[g] = { total: P.totals[g] || prev.total || '', cells, students: prev.students || [] };
     schedCfg.gradePeriods = Object.assign({}, schedCfg.gradePeriods, { [g]: Math.max(...Object.keys(G.periods).map(Number)) });
   }
@@ -2779,7 +2808,7 @@ function importDiff() {
     const t = g.timetable, h = t.rows[0].map(S), where = {};
     for (const c of t.dataCols) for (let r = 1; r < t.rows.length; r++) { const v = S(t.rows[r][c]); if (v && !v.includes('미응시')) { const sj = v.split('\n')[0].trim(); if (!where[sj]) where[sj] = h[c]; } }
     const targets = [], unknown = [];
-    for (const [k, list] of Object.entries(G.cells)) for (const sj of list) { const to = k.replace('|', ''); if (!where[sj.key]) unknown.push(sj.name); else if (where[sj.key] !== to) targets.push({ subject: sj.key, to, from: where[sj.key] }); }
+    for (const [k, list] of Object.entries(G.cells)) for (const sj of list.filter(x => !x.study && x.key !== '전체자습')) { const to = k.replace('|', ''); if (!where[sj.key]) unknown.push(sj.name); else if (where[sj.key] !== to) targets.push({ subject: sj.key, to, from: where[sj.key] }); }
     out.push({ g, targets, unknown });
   }
   return out;
@@ -3025,7 +3054,7 @@ $('#schedPng').addEventListener('click', async () => { if (!result) return; cons
 $('#schedPdf').addEventListener('click', async () => {
   if (!result) return;
   busy(true, '일정표 PDF 만드는 중…');
-  try { const cv = await drawSchedule(); const { jsPDF } = window.jspdf, pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }); pdf.addImage(cv, 'PNG', 0, 0, 210, 297, undefined, 'FAST'); busy(false); await saveFile(`${fileSafe(schedCfg.title || '시험 일정표')}.pdf`, pdf.output('blob')); }
+  try { const cv = await drawSchedule(); const { jsPDF } = window.jspdf, pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }); pdf.addImage(cv, 'PNG', 0, 0, 210, 297, undefined, 'FAST'); try { pdf.setProperties({ title: schedCfg.title || '시험 일정표', keywords: schedEmbedData(), creator: '시험 시간표 · 좌석표 생성기' }); } catch (e) { console.warn(e); } busy(false); await saveFile(`${fileSafe(schedCfg.title || '시험 일정표')}.pdf`, pdf.output('blob')); }
   catch (e) { busy(false); toast('PDF 오류: ' + e.message); }
 });
 $('#schedXlsx').addEventListener('click', async () => {
