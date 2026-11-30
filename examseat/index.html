@@ -1919,6 +1919,23 @@ function waitStat() {
   $('#waitStat').innerHTML = total ? `장소가 정해진 학생 <b>${done}</b> / ${total}칸` : '';
   return { total, done };
 }
+// 그 교시에 시험을 보는 고사실 (모든 학년, 반 교실 시험은 'N학년 M반' → NMM 으로 맞춤)
+function roomsInUse(period) {
+  const tts = result.grades.filter(g => g.timetable).map(g => g.timetable), set = new Map();
+  for (const [room, list] of C.seatData(tts, period)) {
+    const m = /([1-3])\s*학년\s*(\d+)\s*반/.exec(room), key = m ? m[1] + String(m[2]).padStart(2, '0') : String(room);
+    set.set(key, (set.get(key) || 0) + list.length);
+  }
+  return [...set.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ko', { numeric: true }));
+}
+// 입력한 대기 장소가 그 교시 고사실과 겹치는지 (예: '208', '2-8', '2학년 8반 교실')
+function placeClash(text, used) {
+  const v = String(text || ''); if (!v) return '';
+  const cands = new Set();
+  (v.match(/\b[1-3]\d{2}\b/g) || []).forEach(x => cands.add(x));
+  for (const m of v.matchAll(/([1-3])\s*(?:학년\s*|-)\s*(\d{1,2})\s*반?/g)) cands.add(m[1] + m[2].padStart(2, '0'));
+  return [...cands].find(x => used.some(([r]) => r === x)) || '';
+}
 function renderWait() {
   const tbl = $('#waitTable');
   const groups = waitGroups();
@@ -1931,7 +1948,8 @@ function renderWait() {
       const clsKeys = Object.keys(byCls).map(Number).sort((a, b) => a - b);
       const open = openCls.has(k);
       const base = waitPlaces[k] || '';
-      return `<tr data-k="${esc(k)}">
+      const used = roomsInUse(gr.period), cl = placeClash(base, used);
+      return `<tr data-k="${esc(k)}" data-period="${esc(gr.period)}">
         <td><b>${esc(periodLabel(gr.period))}</b></td>
         <td>${gr.grade}학년</td>
         <td><span class="n">${gr.list.length}</span>명</td>
@@ -1941,6 +1959,8 @@ function renderWait() {
             <button class="linkbtn tgCls">${open ? '반별 접기' : '반별로 나누기'}</button>
             <button class="linkbtn tgNames">명단 보기</button>
           </div>
+          <div class="clashMsg" style="color:#c0392b;font-size:12.5px;margin-top:4px${cl ? '' : ';display:none'}">⚠ ${esc(cl)}호는 이 교시에 시험을 보는 고사실입니다.</div>
+          <div class="usedRooms" style="font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.7"><b style="color:var(--ink)">이 교시 사용 중인 고사실 ${used.length}곳</b> ${used.map(([r, n]) => `<span style="display:inline-block;border:1px solid var(--line,#ddd);border-radius:4px;padding:0 5px;margin:1px 2px;white-space:nowrap" title="${esc(roomLabel(r))} · ${n}명">${esc(r)}</span>`).join('')}</div>
           ${open ? `<div class="clsGrid">${clsKeys.map(cl => { const kk = k + '|' + cl, v = waitPlaces[kk] || ''; return `<label><span>${cl}반 ${byCls[cl].length}명</span><input type="text" data-key="${esc(kk)}" value="${esc(v)}" placeholder="${esc(base || '장소')}" class="${v ? 'set' : ''}"></label>`; }).join('')}</div>` : ''}
           <div class="names hidden">${clsKeys.map(cl => `<b>${cl}반</b> ` + byCls[cl].map(w => `${esc(w.id)} ${esc(w.name)}`).join(', ')).join('<br>')}</div>
         </td></tr>`;
@@ -1950,6 +1970,8 @@ function renderWait() {
       const v = inp.value.trim();
       if (v) waitPlaces[inp.dataset.key] = v; else delete waitPlaces[inp.dataset.key];
       inp.classList.toggle('set', !!v);
+      { const tr = inp.closest('tr'), used = roomsInUse(tr.dataset.period), c = placeClash(v, used), box = tr.querySelector('.clashMsg');
+        if (inp.dataset.key.split('|').length === 2 && box) { box.style.display = c ? '' : 'none'; box.textContent = `⚠ ${c}호는 이 교시에 시험을 보는 고사실입니다.`; } }
       // 반 칸의 placeholder를 교시 장소에 맞춰 갱신
       if (inp.dataset.key.split('|').length === 2) inp.closest('td').querySelectorAll('.clsGrid input').forEach(ci => ci.placeholder = v || '장소');
       saveWaits(); waitStat();
