@@ -107,10 +107,11 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 const U = r => `https://gicheolkye.github.io/${r}/`;
 const G = r => `https://github.com/gicheolkye/${r}`;
 const GROUPS = [
-  { id: "curriculum", title: "교육과정", color: "var(--c-curri)", desc: "학점 배당표, 과목 선택, 이수 점검",
+  { id: "curriculum", title: "교육과정", color: "var(--c-curri)", desc: "학점 배당표, 과목 선택, 개설반수·시수, 이수 점검",
     items: [
       { repo: "curriculum_kyhs", title: "교육과정 학점 배당표", desc: "2022 개정 교육과정에 따른 학년별 이수 과목과 학점 편성을 입학년도별(2025·2026)로 봐요.", tags: ["배당표"], date: "2026-07" },
       { repo: "coursecheck_kyhs", title: "과목 선택 점검표 · 2·3학년", desc: "학생별 선택 과목 엑셀을 올리면 1학기→2학기 연계 조건에 어긋난 학생을 골라내고 사유를 기록해요.", tags: ["과목 선택", "2·3학년"], date: "2026-10" },
+      { repo: "classhours", src: "https://github.com/gicheolkye/gicheolkye.github.io/tree/main/classhours", title: "개설반수 · 교원 시수 계산기", desc: "수강신청 내역과 학점 배당표 엑셀을 올리면 학년·학기별 개설 과목과 분반 수를 짜 주고, 그 결과로 교과별 교원 시수 배당표를 만들어 엑셀·PDF로 저장해요.", tags: ["개설반수", "시수 배당"], date: "2026-11" },
       { repo: "credit_verifier_kyhs", title: "이수 과목 검증기", desc: "나이스 성적 엑셀을 올리면 학점 미충족·전입생·공동교육과정 시수 차이를 찾아 보고서로 저장해요.", tags: ["이수 점검", "전입생"], date: "2026-11" },
       { repo: "my-website", title: "2028학년도 대학별 권장과목 탐색기", desc: "전국 47개 대학, 1,358개 모집단위의 핵심과목·권장과목을 검색하고 비교해요.", tags: ["권장과목", "2028 대입"], date: "2026-07" }
     ] },
