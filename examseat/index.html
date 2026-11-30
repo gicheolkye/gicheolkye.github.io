@@ -2502,6 +2502,7 @@ function schedSD() {
 let pickChip = null;
 function renderSched() {
   if (!result) return;
+  clearPick();   // 다시 그리면 이전에 고른 과목은 풀기 (보이지 않는 선택이 남아 엉뚱한 칸으로 가는 것 방지)
   const sd = schedSD(), tbl = $('#schedGrid');
   const movedKey = new Set(subjMoves.map(m => m.grade + '|' + m.subject + '|' + m.to));
   const origOf = d => Object.keys(dateMap).find(k => dateMap[k] === d);
@@ -2525,11 +2526,12 @@ function renderSched() {
   tbl.innerHTML = html + '</tbody>';
   // 끌어다 놓기
   tbl.querySelectorAll('.chip2').forEach(ch => {
-    ch.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', JSON.stringify({ grade: +ch.dataset.grade, subject: ch.dataset.subject, from: ch.dataset.slot })); e.dataTransfer.effectAllowed = 'move'; tbl.dataset.dragGrade = ch.dataset.grade; });
+    ch.addEventListener('dragstart', e => { clearPick(); e.dataTransfer.setData('text/plain', JSON.stringify({ grade: +ch.dataset.grade, subject: ch.dataset.subject, from: ch.dataset.slot })); e.dataTransfer.effectAllowed = 'move'; tbl.dataset.dragGrade = ch.dataset.grade; });
     ch.addEventListener('dragend', () => { delete tbl.dataset.dragGrade; tbl.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
     ch.addEventListener('click', e => {
       e.stopPropagation();
       // 이미 고른 과목이 있고 같은 학년의 다른 칸 과목을 누르면 → 그 칸으로 옮기기
+      if (pickChip && !pickChip.isConnected) clearPick();
       if (pickChip && pickChip.dataset.grade === ch.dataset.grade && pickChip.dataset.slot !== ch.dataset.slot) { const c = pickChip; clearPick(); doSubjectMove(+c.dataset.grade, c.dataset.subject, c.dataset.slot, ch.dataset.slot); return; }
       if (pickChip && pickChip.dataset.subject === ch.dataset.subject && pickChip.dataset.slot === ch.dataset.slot) { clearPick(); return; }
       clearPick(); pickChip = ch; ch.classList.add('sel');
@@ -2541,7 +2543,7 @@ function renderSched() {
     td.addEventListener('dragover', e => { if (tbl.dataset.dragGrade === td.dataset.grade) { e.preventDefault(); td.classList.add('over'); } });
     td.addEventListener('dragleave', () => td.classList.remove('over'));
     td.addEventListener('drop', e => { e.preventDefault(); td.classList.remove('over'); try { const d = JSON.parse(e.dataTransfer.getData('text/plain')); if (d.grade === +td.dataset.grade) doSubjectMove(d.grade, d.subject, d.from, td.dataset.slot); } catch (err) {} });
-    td.addEventListener('click', () => { if (pickChip && pickChip.dataset.grade === td.dataset.grade) { const c = pickChip; clearPick(); doSubjectMove(+c.dataset.grade, c.dataset.subject, c.dataset.slot, td.dataset.slot); } });
+    td.addEventListener('click', e => { if (e.target.closest('.mForm, button, input, label')) return; if (pickChip && !pickChip.isConnected) { clearPick(); return; } if (pickChip && pickChip.dataset.grade === td.dataset.grade) { const c = pickChip; clearPick(); doSubjectMove(+c.dataset.grade, c.dataset.subject, c.dataset.slot, td.dataset.slot); } });
   });
   // 직접 입력 학년: 과목 추가·빼기, 재적, 학년 빼기
   tbl.querySelectorAll('.mAdd').forEach(b => b.addEventListener('click', e => {
@@ -2642,6 +2644,7 @@ function changeDate(cur, nd) {
 
 function clearPick() { if (pickChip) pickChip.classList.remove('sel'); pickChip = null; document.querySelectorAll('td.slot.pick').forEach(td => td.classList.remove('pick')); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') clearPick(); });
+document.addEventListener('click', e => { if (pickChip && !e.target.closest('#schedGrid')) clearPick(); });
 // ---------- 일정표 PDF 불러오기 ----------
 let schedImport = null;   // 마지막으로 불러온 일정표 PDF 내용
 async function pdfItems(file) {
@@ -2781,7 +2784,8 @@ function doSubjectMove(grade, subject, from, to) {
   const chk = C.checkSubjectMove(g, { grade, subject, from, to });
   if (chk.conflicts.length) { toast(`옮길 수 없습니다: ${periodLabel(to)}에 이미 다른 시험이 있는 학생 ${chk.conflicts.length}명 (${chk.conflicts.slice(0, 3).join(', ')}${chk.conflicts.length > 3 ? ' 등' : ''})`, 6000); return; }
   // 같은 과목을 이미 옮겼다면 그 기록을 이어 붙임 (A→B 후 B→C 이면 A→C)
-  const prev = subjMoves.find(m => m.grade === grade && m.subject === subject && m.to === from);
+  const last = subjMoves[subjMoves.length - 1];
+  const prev = last && last.grade === grade && last.subject === subject && last.to === from ? last : null;   // 바로 앞 기록일 때만 합침 (중간 기록과 합치면 적용 순서가 바뀌어 다른 칸으로 감)
   if (prev) { prev.to = to; if (prev.to === prev.from) subjMoves = subjMoves.filter(m => m !== prev); }
   else subjMoves.push({ grade, subject, from, to });
   busy(true, '모두 다시 계산하는 중…');
