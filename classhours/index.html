@@ -61,6 +61,9 @@ tr.grp td{background:var(--soft);font-weight:700;font-size:15px;border-top:2px s
 tr.grp input{width:66px}
 tr.closed td{color:var(--mute);text-decoration:line-through}
 tr.closed td:last-child{text-decoration:none}
+tr.temp td{background:#f1ebfb}
+tr.temp input[data-rf="name"]{color:#5b2fa8;font-weight:700;border-color:#a98ad8}
+.tag-temp{display:inline-block;padding:1px 7px;border-radius:4px;background:#5b2fa8;color:#fff;font-size:12.5px;font-weight:700;margin-left:6px;vertical-align:middle}
 tr.near td{background:var(--near)}
 tr.over td{background:var(--over)}
 .tag{display:inline-block;font-size:12px;border-radius:4px;padding:1px 7px;background:var(--soft);color:var(--accent);margin-left:8px;border:1px solid #9fc9c4;font-weight:700}
@@ -868,7 +871,7 @@ function parseSisu(rows,merges){
   }
   groups.forEach(function(g){
     var toks=g.teachers.split(/[\s.,，、]+/).filter(Boolean), used={};
-    g.roster=toks.map(function(t){ var m=t.match(/^\(휴[-\s]*(.*)\)$/); return {name:m?m[1]:t,bj:false,leave:!!m,dept:'',hrs:null} });
+    g.roster=toks.map(function(t){ var m=t.match(/^\(휴[-\s]*(.*)\)$/), n0=m?m[1]:t, TP=/[\(\[](기|기간제)[\)\]]/g, tp=TP.test(n0); if(tp) n0=n0.replace(TP,''); return {name:n0,bj:false,leave:!!m,temp:tp,dept:'',hrs:null} });
     g.bhMatched=0; g.mc=0; g.bjNames=[];
     depts.forEach(function(d){ if(!d.name) return;
       for(var k=0;k<g.roster.length;k++){ var t=g.roster[k]; if(!t.leave&&!used[d.name]&&t.name.replace(/\(.*?\)/g,'')===d.name){ used[d.name]=1; t.bj=true; t.dept=d.dept; t.hrs=d.hrs; g.bhMatched+=d.hrs; g.mc++; g.bjNames.push(d.name+'('+d.dept+' '+d.hrs+')'); break } }
@@ -1046,9 +1049,10 @@ function renderGroups(){
     h+='<td><button class="x" data-act="tog">'+(ro?g.roster.length+'명 · ':'')+(OPEN[i]?'접기':'명단 편집')+'</button></td></tr>';
     if(OPEN[i]){
       var k=0;
-      h+='<tr class="dt"><td colspan="10"><table class="inner"><thead><tr><th>교사 이름</th><th class="c">휴직</th><th class="c">부장</th><th>부서</th><th class="n">부장 수업시수<br><span class="hint">비우면 기본 '+S.cfg.bhDef+'</span></th><th class="n">예상 수업시수</th><th></th></tr></thead><tbody>';
+      h+='<tr class="dt"><td colspan="10"><table class="inner"><thead><tr><th>교사 이름</th><th class="c">휴직</th><th class="c">기간제</th><th class="c">부장</th><th>부서</th><th class="n">부장 수업시수<br><span class="hint">비우면 기본 '+S.cfg.bhDef+'</span></th><th class="n">예상 수업시수</th><th></th></tr></thead><tbody>';
       (g.roster||[]).forEach(function(t,ti){
-        h+='<tr data-ti="'+ti+'"'+(t.leave?' class="closed"':'')+'><td><input type="text" data-rf="name" value="'+esc(t.name)+'" style="width:150px"></td><td class="c"><input type="checkbox" data-rf="leave"'+(t.leave?' checked':'')+' aria-label="휴직"></td>'+
+        h+='<tr data-ti="'+ti+'"'+(t.leave?' class="closed"':t.temp?' class="temp"':'')+'><td><input type="text" data-rf="name" value="'+esc(t.name)+'" style="width:150px">'+(t.temp&&!t.leave?'<span class="tag-temp">기간제</span>':'')+'</td><td class="c"><input type="checkbox" data-rf="leave"'+(t.leave?' checked':'')+' aria-label="휴직"></td>'+
+          '<td class="c"><input type="checkbox" data-rf="temp"'+(t.temp?' checked':'')+' aria-label="기간제"></td>'+
           '<td class="c"><input type="checkbox" data-rf="bj"'+(t.bj?' checked':'')+' aria-label="부장"></td>'+
           '<td>'+(t.bj&&!t.leave?'<input type="text" data-rf="dept" value="'+esc(t.dept)+'" style="width:130px" placeholder="부서">':'')+'</td>'+
           '<td class="n">'+(t.bj&&!t.leave?'<input type="number" min="0" step="any" data-rf="hrs" placeholder="'+S.cfg.bhDef+'" value="'+((t.hrs==null||t.hrs==='')?'':t.hrs)+'" style="width:70px">':'')+'</td>'+
@@ -1078,7 +1082,7 @@ function renderPool(){
   $('tPoolSum').textContent='재량 '+fmt(t['재량'])+' · 진로 '+fmt(t['진로'])+' · 교양 '+fmt(t['교양'])+' = '+fmt(t['재량']+t['진로']+t['교양'])+'시간';
 }
 
-function namesOf(g){ return (g.roster&&g.roster.length)?g.roster.map(function(t){return t.name+(t.leave?'[휴직]':'')+(t.bj&&!t.leave?'[부장]':'')}).join(' · '):g.teachers }
+function namesOf(g){ return (g.roster&&g.roster.length)?g.roster.map(function(t){return t.name+(t.leave?'[휴직]':'')+(t.temp&&!t.leave?'[기간제]':'')+(t.bj&&!t.leave?'[부장]':'')}).join(' · '):g.teachers }
 function mkItemRows(items){
   var agg={},ks=[]; items.forEach(function(s){ var k=s.type+'|'+s.label+'|'+s.u+'|'+s.grade; if(!agg[k]){agg[k]={s:s,n:0};ks.push(k)} agg[k].n++ });
   ks.sort(function(a,b){ var x=agg[a].s,y=agg[b].s; return (TYPES.indexOf(x.type)-TYPES.indexOf(y.type))||(x.grade-y.grade) });
@@ -1229,6 +1233,7 @@ P.addEventListener('change',function(e){
     var tr=el.closest('tr[data-ti]'), gtr=el.closest('tr.dt').previousElementSibling, gg=S.groups[+gtr.getAttribute('data-gi')], tt=gg.roster[+tr.getAttribute('data-ti')], rf=el.getAttribute('data-rf');
     if(rf==='leave'){ tt.leave=el.checked; gg.n=Math.max(0,gg.n+(tt.leave?-1:1)); gg.nAuto=false; markStale(); renderGroups(); return }
     if(rf==='bj'){ tt.bj=el.checked; tt.hrs=null; markStale(); renderGroups(); return }
+    if(rf==='temp'){ tt.temp=el.checked; markStale(); renderGroups(); return }
     tt[rf]=(rf==='hrs')?(el.value===''?null:Math.max(0,num(el.value))):el.value; markStale(); renderGroups(); return;
   }
   if(el.hasAttribute('data-el')){ S.groups[gi].elig[el.getAttribute('data-el')]=el.checked; markStale(); return }
@@ -1244,7 +1249,7 @@ P.addEventListener('click',function(e){
   var b=e.target.closest('[data-act]'); if(!b) return; var a=b.getAttribute('data-act');
   var tgr=b.closest('tr.dt'), gi0=tgr?+tgr.previousElementSibling.getAttribute('data-gi'):rowIdx(b,'data-gi');
   if(a==='tog'){ OPEN[gi0]=!OPEN[gi0]; renderGroups() }
-  else if(a==='addT'){ var gx=S.groups[gi0]; gx.roster=gx.roster||[]; gx.roster.push({name:'새 교사',bj:false,leave:false,dept:'',hrs:null}); if(gx.n<gx.roster.length){ gx.n=gx.roster.length; gx.nAuto=false } markStale(); renderGroups() }
+  else if(a==='addT'){ var gx=S.groups[gi0]; gx.roster=gx.roster||[]; gx.roster.push({name:'새 교사',bj:false,leave:false,temp:false,dept:'',hrs:null}); if(gx.n<gx.roster.length){ gx.n=gx.roster.length; gx.nAuto=false } markStale(); renderGroups() }
   else if(a==='delT'){ S.groups[gi0].roster.splice(rowIdx(b,'data-ti'),1); markStale(); renderGroups() }
   else if(a==='delP'){ EXTRA.splice(rowIdx(b,'data-pi'),1); rebuildPool() }
   else if(a==='all'){ var ty=b.getAttribute('data-t'), v=b.getAttribute('data-v')==='1'; S.groups.forEach(function(g){g.elig[ty]=v}); renderGroups(); markStale() }
@@ -1326,8 +1331,8 @@ function buildWorkbook(){
     Object.keys(agg).forEach(function(k){ var a=agg[k]; d.push([sp.label,a.s.type,a.s.grade,a.s.label,a.s.u,a.n,a.s.u*a.n]) }) });
   var w2=XLSX.utils.aoa_to_sheet(d); w2['!cols']=[{wch:14},{wch:7},{wch:6},{wch:40},{wch:10},{wch:7},{wch:9}];
   XLSX.utils.book_append_sheet(wb,w2,'편성 내역');
-  var t4=[['교과','교사','휴직','부장 여부','부서','부장 수업시수','예상 수업시수']];
-  S.groups.forEach(function(g,gi){ var k=0, per=RES.rows[gi].per; (g.roster||[]).forEach(function(t){ var bj=t.bj&&!t.leave; t4.push([g.name,t.name,t.leave?'휴직':'',bj?'부장':'',bj?t.dept:'',bj?(t.hrs!==''&&t.hrs!=null?t.hrs:S.cfg.bhDef):'',(bj||t.leave)?'':(per[k++]!=null?per[k-1]:'')]) }) });
+  var t4=[['교과','교사','휴직','기간제','부장 여부','부서','부장 수업시수','예상 수업시수']];
+  S.groups.forEach(function(g,gi){ var k=0, per=RES.rows[gi].per; (g.roster||[]).forEach(function(t){ var bj=t.bj&&!t.leave; t4.push([g.name,t.name,t.leave?'휴직':'',t.temp?'기간제':'',bj?'부장':'',bj?t.dept:'',bj?(t.hrs!==''&&t.hrs!=null?t.hrs:S.cfg.bhDef):'',(bj||t.leave)?'':(per[k++]!=null?per[k-1]:'')]) }) });
   var w4=XLSX.utils.aoa_to_sheet(t4); w4['!cols']=[{wch:14},{wch:16},{wch:7},{wch:9},{wch:16},{wch:12},{wch:12}];
   XLSX.utils.book_append_sheet(wb,w4,'교사 명단');
   var c3=[['교과','과목','학년','시수']];
@@ -1444,14 +1449,15 @@ function buildPages(){
   R.rows.forEach(function(r){ block(r.name,r.items,'합계 '+fmt(r.Xs)+'시간 · 평균 '+fmt(r.avg)+'시간') });
   R.sp.forEach(function(s){ block(s.label,s.items,'합계 '+fmt(s.assigned)+'시간') });
   P.newPage('교사 명단');
-  P.text('교과별 교사 명단 (부장 표시)',MX,P.y+14,PW-2*MX,'left',F(24,'700')); P.y+=44;
+  P.text('교과별 교사 명단 (부장·기간제 표시)',MX,P.y+14,PW-2*MX,'left',F(24,'700')); P.y+=44;
   S.groups.forEach(function(g,gi){
     var ro=g.roster||[]; if(!ro.length) return; var per=R.rows[gi].per, k=0;
-    var parts=ro.map(function(t){ if(t.leave) return t.name+' [휴직]'; if(t.bj) return t.name+' [부장'+(t.dept?' '+t.dept:'')+' '+fmt(t.hrs!==''&&t.hrs!=null?+t.hrs:S.cfg.bhDef)+'시간]'; var h=per[k++]; return t.name+(h!=null?' ('+fmt(h)+'시간)':'') });
-    var lines=[], cur='', x=P.x; x.font=F(18);
-    parts.forEach(function(s){ var nx=cur?cur+' · '+s:s; if(x.measureText(nx).width>PW-2*MX-170&&cur){ lines.push(cur); cur=s } else cur=nx }); if(cur) lines.push(cur);
+    var parts=ro.map(function(t){ if(t.leave) return {s:t.name+' [휴직]',c:'#8a949a',w:'400'}; var tp=t.temp?' [기간제]':'', c=t.temp?'#5b2fa8':'#111';
+      if(t.bj) return {s:t.name+tp+' [부장'+(t.dept?' '+t.dept:'')+' '+fmt(t.hrs!==''&&t.hrs!=null?+t.hrs:S.cfg.bhDef)+'시간]',c:t.temp?c:'#b3261e',w:'700'}; var h=per[k++]; return {s:t.name+tp+(h!=null?' ('+fmt(h)+'시간)':''),c:c,w:t.temp?'700':'400'} });
+    var lines=[], cur=[], cw=0, x=P.x, LW=PW-2*MX-170, SEP=' · ';
+    parts.forEach(function(q){ x.font=F(18,q.w); var w=x.measureText(q.s).width; x.font=F(18); var sw=cur.length?x.measureText(SEP).width:0; if(cw+sw+w>LW&&cur.length){ lines.push(cur); cur=[q]; cw=w } else { cur.push(q); cw+=sw+w } }); if(cur.length) lines.push(cur);
     P.need(16+lines.length*30,false); P.text(g.name,MX+8,P.y+15,150,'left',F(19,'700'));
-    lines.forEach(function(l){ P.text(l,MX+160,P.y+15,PW-2*MX-170,'left',F(18)); P.y+=30 }); P.y+=10;
+    lines.forEach(function(l){ var xx=MX+160; l.forEach(function(q,qi){ if(qi){ x.font=F(18); x.fillStyle='#999'; x.textAlign='left'; x.fillText(SEP,xx,P.y+15); xx+=x.measureText(SEP).width } x.font=F(18,q.w); x.fillStyle=q.c; x.textAlign='left'; x.fillText(q.s,xx,P.y+15); xx+=x.measureText(q.s).width }); P.y+=30 }); P.y+=10;
     x.strokeStyle='#d5d9db'; x.beginPath(); x.moveTo(MX,P.y-4); x.lineTo(PW-MX,P.y-4); x.stroke();
   });
   P.pages.forEach(function(cv,i){ var x=cv.getContext('2d'); x.font=F(18); x.fillStyle='#666'; x.textAlign='center'; x.textBaseline='middle'; x.fillText((i+1)+' / '+P.pages.length,PW/2,PH-44) });
@@ -1464,11 +1470,18 @@ function buildPagesOld(){
   var GAP=34, colW=(W-2*M-GAP)/2, k=colW/1658, CW=base.map(function(c){return c[1]*k}), XS=[0,1].map(function(c){ var a=[M+c*(colW+GAP)]; CW.forEach(function(w){ a.push(a[a.length-1]+w) }); return a }), X=XS[0];
   var cv=document.createElement('canvas'); cv.width=W; cv.height=H; cv.pdfW=1000.63; cv.pdfH=708.66; var x=cv.getContext('2d');
   x.fillStyle='#fff'; x.fillRect(0,0,W,H); x.textBaseline='middle';
-  function T(s,cx,cy,w,al,font,color){ x.font=font; x.fillStyle=color||'#111'; x.textAlign=al; s=String(s); if(x.measureText(s).width>w){ while(s.length>1&&x.measureText(s+'…').width>w) s=s.slice(0,-1); s+='…' } x.fillText(s,al==='right'?cx+w:cx,cy) }
+  function T(s,cx,cy,w,al,font,color){ x.font=font; x.fillStyle=color||'#111'; x.textAlign=al; s=String(s);
+    var fm=font.match(/([\d.]+)px/); if(fm&&x.measureText(s).width>w){ var f0=+fm[1], fz=f0; while(fz>f0*0.7&&x.measureText(s).width>w){ fz-=0.5; x.font=font.replace(fm[0],fz+'px') } }
+    if(x.measureText(s).width>w){ while(s.length>1&&x.measureText(s+'…').width>w) s=s.slice(0,-1); s+='…' } x.fillText(s,al==='right'?cx+w:cx,cy) }
   function line(y0,x0,x1,col,lw){ x.strokeStyle=col||'#777'; x.lineWidth=lw||1; x.beginPath(); x.moveTo(x0,y0); x.lineTo(x1,y0); x.stroke() }
   function hl(yy,col,lw){ line(yy,X[0],X[15],col,lw) }
   function vlines(y0,y1){ x.strokeStyle='#999'; x.lineWidth=1; X.forEach(function(xx){ x.beginPath(); x.moveTo(xx,y0); x.lineTo(xx,y1); x.stroke() }) }
-  function wrapNames(s,w,fs){ x.font=FF(fs); var out=[],cur=''; s.split(' ').forEach(function(p){ var nx=cur?cur+' '+p:p; if(x.measureText(nx).width>w&&cur){ out.push(cur); cur=p } else cur=nx }); if(cur) out.push(cur); return out }
+  /* 이름 토큰: {s,c,w} — 부장 빨강, 기간제 보라, 휴직 회색 */
+  function wrapNames(toks,w,fs){ var out=[],cur=[],cw=0; x.font=FF(fs); var sp=x.measureText(' ').width;
+    toks.forEach(function(q){ x.font=FF(fs,q.w); var tw=x.measureText(q.s).width; if(cur.length&&cw+sp+tw>w){ out.push(cur); cur=[q]; cw=tw } else { cw+=(cur.length?sp:0)+tw; cur.push(q) } }); if(cur.length) out.push(cur); return out }
+  function drawToks(l,x0,cy,fs){ var xx=x0; x.font=FF(fs); var sp=x.measureText(' ').width; x.textAlign='left';
+    l.forEach(function(q){ x.font=FF(fs,q.w); x.fillStyle=q.c; x.fillText(q.s,xx,cy); var tw=x.measureText(q.s).width; if(q.strike){ x.strokeStyle=q.c; x.lineWidth=Math.max(1,fs/14); x.beginPath(); x.moveTo(xx,cy); x.lineTo(xx+tw,cy); x.stroke() } xx+=tw+sp }); return xx-x0 }
+  var C={head:'#24426b',headInk:'#ffffff',subj:'#e2ebf6',subjInk:'#17325a',pool:'#fff2d4',poolInk:'#7a4a00',tot:'#e3f3e8',totInk:'#0d5b2f',avg:'#fde5d9',avgInk:'#9a3412',sum:'#dbe5f1',rule:'#24426b',bj:'#b3261e',temp:'#5b2fa8',leave:'#8a949a'};
   /* 내용 준비 */
   var bj=[]; S.groups.forEach(function(g){ (g.roster||[]).forEach(function(t){ if(t.bj&&!t.leave) bj.push(t.name+(t.dept?'('+t.dept+' '+fmt(t.hrs!=null&&t.hrs!==''?+t.hrs:S.cfg.bhDef)+')':'('+fmt(t.hrs!=null&&t.hrs!==''?+t.hrs:S.cfg.bhDef)+')')) }) });
   var blocks=[];
@@ -1479,7 +1492,7 @@ function buildPagesOld(){
       var hs=[0,0,0], parts={}, any=false; r.items.forEach(function(s){ if(s.type!==ty) return; any=true; hs[s.grade-1]+=s.u; var kk=s.label.replace(/\(창체\)/,''); parts[kk]=parts[kk]||{u:s.u,n:0}; parts[kk].n++ });
       if(!any&&ty==='겸임') return;
       rows.push({lab:ty,u:'',s:'',h:hs.map(function(v){return v?fmt(v):''}),note:Object.keys(parts).map(function(kk){ return kk+'('+fmt(parts[kk].u)+'×'+parts[kk].n+')' }).join(', '),pool:true}) });
-    var nm2=(g.roster&&g.roster.length)?g.roster.map(function(t){ return t.leave?'(휴)'+t.name:t.name+(t.bj?'*':'') }).join(' '):g.teachers;
+    var nm2=(g.roster&&g.roster.length)?g.roster.map(function(t){ if(t.leave) return {s:'(휴)'+t.name,c:C.leave,w:'400',strike:true}; if(t.bj) return {s:t.name+'*',c:t.temp?C.temp:C.bj,w:'700'}; if(t.temp) return {s:t.name,c:C.temp,w:'700'}; return {s:t.name,c:'#111',w:'400'} }):String(g.teachers||'').split(' ').filter(Boolean).map(function(s){return {s:s,c:'#111',w:'400'}});
     blocks.push({g:g,r:r,rows:rows,nm:nm2});
   });
   var rowsS=[['교과 소계',R.sumN,fmt(R.sumB+R.sumX),R.sumNb,fmt(R.avgAll),'교과 총시수 / 평균']];
@@ -1498,44 +1511,49 @@ function buildPagesOld(){
   for(var it=0;it<80;it++){ L=lay(RH); var nr=Math.min(64,RH*avail/L.h); if(Math.abs(nr-RH)<0.05) break; RH=nr }
   L=lay(RH); while(L.h>avail&&RH>6){ RH-=0.3; L=lay(RH) }
   var s=RH/30, F=function(sz,w){return FF(sz*s*1.12,w)};
-  T((S.cfg.school?S.cfg.school+' ':'')+S.cfg.year+'학년도 '+S.cfg.sem+' 교원시수배당표',M,TOP/2,1500,'left',FF(46,'700').replace(FONT,SERIF),'#111');
-  T('평교사 평균 '+fmt(R.avgAll)+'시간 · * 표시는 부장 · (휴) 휴직',W-M-1100,TOP/2,1100,'right',FF(26),'#555');
+  T((S.cfg.school?S.cfg.school+' ':'')+S.cfg.year+'학년도 '+S.cfg.sem+' 교원시수배당표',M,TOP/2,1500,'left',FF(46,'700').replace(FONT,SERIF),C.head);
+  (function(){ var lg=[{s:'평교사 평균 '+fmt(R.avgAll)+'시간',c:'#333',w:'700'},{s:'  |  ',c:'#999',w:'400'},{s:'이름*',c:C.bj,w:'700'},{s:'부장',c:'#444',w:'400'},{s:'  ',c:'#fff',w:'400'},{s:'이름',c:C.temp,w:'700'},{s:'기간제',c:'#444',w:'400'},{s:'  ',c:'#fff',w:'400'},{s:'(휴)이름',c:C.leave,w:'400',strike:true},{s:'휴직',c:'#444',w:'400'}];
+    var probe=document.createElement('canvas').getContext('2d'), fs=26, sp, tw=0; probe.font=FF(fs); sp=probe.measureText(' ').width; lg.forEach(function(q){ probe.font=FF(fs,q.w); tw+=probe.measureText(q.s).width+sp });
+    drawToks(lg,W-M-tw,TOP/2,fs) })();
   var ylast=TOP;
   function drawCol(list,ci,withSum){
-    X=XS[ci]; var y=TOP, hh=RH*1.6; x.fillStyle='#e4e8ea'; x.fillRect(X[0],y,X[15]-X[0],hh);
+    X=XS[ci]; var y=TOP, hh=RH*1.6; x.fillStyle=C.head; x.fillRect(X[0],y,X[15]-X[0],hh);
     base.forEach(function(c,i){ var lab=c[0], ls=lab.indexOf(' ')>0?lab.split(' '):[lab];
-      ls.forEach(function(l,q){ var fz=(ls.length>1?13:14)*s*1.12; x.font=FF(fz,'700'); while(x.measureText(l).width>CW[i]-6*s&&fz>5){ fz-=0.5; x.font=FF(fz,'700') } T(l,X[i]+3*s,y+(ls.length>1?hh*(0.3+0.4*q):hh/2),CW[i]-6*s,c[2]==='r'?'right':'left',FF(fz,'700'),'#222') }) });
-    vlines(y,y+hh); hl(y,'#333',2); hl(y+hh,'#333',2); y+=hh;
+      ls.forEach(function(l,q){ var fz=(ls.length>1?13:14)*s*1.12; x.font=FF(fz,'700'); while(x.measureText(l).width>CW[i]-6*s&&fz>5){ fz-=0.5; x.font=FF(fz,'700') } T(l,X[i]+3*s,y+(ls.length>1?hh*(0.3+0.4*q):hh/2),CW[i]-6*s,c[2]==='r'?'right':'left',FF(fz,'700'),C.headInk) }) });
+    vlines(y,y+hh); hl(y,C.rule,2); hl(y+hh,C.rule,2); y+=hh;
     list.forEach(function(b){
       var g=b.g, r=b.r, y0=y, bh=b.nrow*RH;
+      x.fillStyle=C.subj; x.fillRect(X[0],y0,X[1]-X[0],bh);
       for(var q=0;q<b.nrow;q++){
         var rw=b.rows[q], yy=y0+q*RH;
-        if(rw&&rw.pool){ x.fillStyle='#f3f5f6'; x.fillRect(X[5],yy,X[15]-X[5],RH) }
+        if(rw&&rw.pool){ x.fillStyle=C.pool; x.fillRect(X[5],yy,X[15]-X[5],RH) }
         if(rw){
-          T(rw.lab,X[5]+5*s,yy+RH/2,CW[5]-10*s,'left',F(rw.pool?14:15,rw.pool?'700':'400'));
+          T(rw.lab,X[5]+5*s,yy+RH/2,CW[5]-10*s,'left',F(rw.pool?14:15,rw.pool?'700':'400'),rw.pool?C.poolInk:'#111');
           T(rw.u,X[6]+4*s,yy+RH/2,CW[6]-8*s,'right',F(15)); T(rw.s,X[7]+4*s,yy+RH/2,CW[7]-8*s,'right',F(15));
           for(var p=0;p<3;p++) T(rw.h[p],X[8+p]+4*s,yy+RH/2,CW[8+p]-8*s,'right',F(15));
           T(rw.note,X[14]+5*s,yy+RH/2,CW[14]-10*s,'left',F(12),'#333');
         }
         line(yy+RH,X[5],X[15],'#ccc',1);
       }
-      b.lines.forEach(function(l,q){ T(l,X[1]+5*s,y0+q*RH+RH/2,CW[1]-10*s,'left',F(14)) });
-      T(g.name,X[0]+5*s,y0+RH/2,CW[0]-8*s,'left',F(17,'700'));
+      x.fillStyle=C.tot; x.fillRect(X[11],y0,CW[11],bh); x.fillStyle=C.avg; x.fillRect(X[13],y0,CW[13],bh);
+      b.lines.forEach(function(l,q){ drawToks(l,X[1]+5*s,y0+q*RH+RH/2,14*s*1.12) });
+      T(g.name,X[0]+5*s,y0+RH/2,CW[0]-8*s,'left',F(17,'700'),C.subjInk);
       T(r.n,X[2]+4*s,y0+RH/2,CW[2]-8*s,'right',F(15,'700'));
-      if(g.cur||g.temp){ T(g.cur||'',X[3]+4*s,y0+RH/2,CW[3]-8*s,'right',F(15)); T(g.temp||'',X[4]+4*s,y0+RH/2,CW[4]-8*s,'right',F(15)) }
-      T(fmt(r.total),X[11]+4*s,y0+RH/2,CW[11]-8*s,'right',F(16,'700'));
-      T(r.nb,X[12]+4*s,y0+RH/2,CW[12]-8*s,'right',F(15));
-      T(r.avg==null?'-':fmt(r.avg),X[13]+4*s,y0+RH/2,CW[13]-8*s,'right',F(17,'700'));
+      var ro2=g.roster&&g.roster.length?g.roster:null, cur2=ro2?ro2.filter(function(t){return !t.leave}).length:g.cur, tmp2=ro2?ro2.filter(function(t){return t.temp&&!t.leave}).length:g.temp;
+      if(cur2||tmp2){ T(cur2||'',X[3]+4*s,y0+RH/2,CW[3]-8*s,'right',F(15)); T(tmp2||'',X[4]+4*s,y0+RH/2,CW[4]-8*s,'right',F(15,'700'),C.temp) }
+      T(fmt(r.total),X[11]+4*s,y0+RH/2,CW[11]-8*s,'right',F(17,'700'),C.totInk);
+      T(r.nb,X[12]+4*s,y0+RH/2,CW[12]-8*s,'right',F(15,r.nb?'700':'400'),r.nb?C.bj:'#111');
+      T(r.avg==null?'-':fmt(r.avg),X[13]+4*s,y0+RH/2,CW[13]-8*s,'right',F(18,'700'),C.avgInk);
       T('부장시수 '+fmt(r.bh),X[2]+3*s,y0+RH*1.5,X[5]-X[2]-6*s,'left',F(11),'#555');
-      vlines(y0,y0+bh); hl(y0+bh,'#333',2); y+=bh;
+      vlines(y0,y0+bh); hl(y0+bh,C.rule,2); y+=bh;
     });
     if(withSum){
       var ys=y;
-      rowsS.forEach(function(v,i){ var bold=(i===0||i===rowsS.length-1); x.fillStyle=bold?'#e4e8ea':'#fff'; x.fillRect(X[0],y,X[15]-X[0],RH);
+      rowsS.forEach(function(v,i){ var bold=(i===0||i===rowsS.length-1); x.fillStyle=bold?C.sum:'#fff'; x.fillRect(X[0],y,X[15]-X[0],RH);
         T(v[0],X[0]+5*s,y+RH/2,X[2]-X[0]-10*s,'left',F(15,'700')); T(v[1],X[2]+4*s,y+RH/2,CW[2]-8*s,'right',F(15,'700'));
         T(v[2],X[11]+4*s,y+RH/2,CW[11]-8*s,'right',F(15,'700')); T(v[3],X[12]+4*s,y+RH/2,CW[12]-8*s,'right',F(15)); T(v[4],X[13]+4*s,y+RH/2,CW[13]-8*s,'right',F(16,'700')); T(v[5],X[14]+5*s,y+RH/2,CW[14]-10*s,'left',F(12),'#333');
         hl(y+RH,'#999',1); y+=RH });
-      vlines(ys,y); hl(y,'#333',2);
+      vlines(ys,y); hl(y,C.rule,2);
     }
     ylast=Math.max(ylast,y);
   }
