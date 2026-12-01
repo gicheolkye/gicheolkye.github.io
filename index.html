@@ -23,6 +23,7 @@
   --c-admit: #8a5a1f;
   --c-data: #6b4c8a;
   --c-exam: #9a3b3b;
+  --c-work: #3d5a73;
   --font-display: "Gowun Batang", "Nanum Myeongjo", serif;
   --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   color-scheme: light;
@@ -31,14 +32,14 @@
   :root:not([data-theme="light"]) {
     --bg: #141917; --surface: #1c2320; --ink: #e5ebe8; --muted: #9aa8a2; --line: #303a36;
     --accent: #7cc4ad; --accent-soft: #23342e;
-    --c-curri: #7cc4ad; --c-sci: #8ab8e6; --c-admit: #e3b26e; --c-data: #c3a6e6; --c-exam: #e69a9a;
+    --c-curri: #7cc4ad; --c-sci: #8ab8e6; --c-admit: #e3b26e; --c-data: #c3a6e6; --c-exam: #e69a9a; --c-work: #9dbad3;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #141917; --surface: #1c2320; --ink: #e5ebe8; --muted: #9aa8a2; --line: #303a36;
   --accent: #7cc4ad; --accent-soft: #23342e;
-  --c-curri: #7cc4ad; --c-sci: #8ab8e6; --c-admit: #e3b26e; --c-data: #c3a6e6; --c-exam: #e69a9a;
+  --c-curri: #7cc4ad; --c-sci: #8ab8e6; --c-admit: #e3b26e; --c-data: #c3a6e6; --c-exam: #e69a9a; --c-work: #9dbad3;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -118,6 +119,10 @@ const GROUPS = [
   { id: "exam", title: "시험 운영", color: "var(--c-exam)", desc: "정기고사 시간표와 고사실 좌석 배치",
     items: [
       { repo: "examseat", src: "https://github.com/gicheolkye/gicheolkye.github.io/tree/main/examseat", title: "시험 시간표 · 좌석표 생성기", desc: "리로스쿨 강좌목록·고사실별 명렬표·개인별 시간표를 올리면 우리 학교 양식 시간표, 고사실 현황, 고사실별 좌석표(PNG·PDF)를 만들어요. 겹치는 고사실은 바로 바꿀 수 있어요.", tags: ["정기고사", "좌석표", "리로스쿨"], date: "2026-11" }
+    ] },
+  { id: "work", title: "교무 업무", color: "var(--c-work)", desc: "협의록 결재 같은 교내 업무",
+    items: [
+      { repo: "minutes-stamp", src: "https://github.com/gicheolkye/gicheolkye.github.io/tree/main/minutes-stamp", title: "교과협의록 온라인 도장", desc: "한글에서 만든 협의록 PDF를 올리면 양식은 그대로 두고, 선생님들이 링크에서 버튼만 누르면 미리 등록한 도장이 이름 위에 찍혀요. 다 모이면 도장 찍힌 PDF로 받아요.", tags: ["협의록", "도장", "관리자용"], date: "2026-12" }
     ] },
   { id: "science", title: "과학 수업", color: "var(--c-sci)", desc: "실험 시뮬레이션과 분자 모델링 탐구",
     items: [

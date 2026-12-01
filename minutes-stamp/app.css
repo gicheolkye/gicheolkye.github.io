@@ -1,0 +1,96 @@
+  :root { --ink:#1d1d1f; --muted:#6b6b70; --line:#d9d9de; --bg:#f1f1f4; --accent:#2457d6; --red:#d7261e; --warn:#e8890c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'Noto Sans KR','Malgun Gothic',sans-serif; color:var(--ink); background:var(--bg); font-size:15px; }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:8px; padding:8px 14px; min-height:40px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+  button.danger { color:var(--red); }
+  button.small { padding:4px 10px; min-height:32px; font-size:13.5px; }
+  button:disabled { opacity:.5; cursor:default; }
+  input, select { font:inherit; font-size:16px; border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#fff; width:100%; }
+  input[type=checkbox] { width:auto; }
+  .wrap { max-width:900px; margin:0 auto; padding:16px; }
+  .bar { position:sticky; top:0; z-index:20; background:rgba(241,241,244,.96); backdrop-filter:blur(6px); border-bottom:1px solid var(--line); }
+  .bar .wrap { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding-top:10px; padding-bottom:10px; }
+  .grow { flex:1; min-width:0; }
+  .progress { font-size:14px; color:var(--muted); }
+  .progress b { color:var(--ink); }
+  .pending { font-size:13px; color:var(--muted); width:100%; }
+  .pending:empty { display:none; }
+  .loading { padding:60px 0; text-align:center; color:var(--muted); }
+  .hint { font-size:13px; color:var(--muted); margin-top:4px; line-height:1.5; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:14px; }
+  .panel h3 { margin:0 0 10px; font-size:16px; }
+  .field { margin-bottom:14px; }
+  .field > label { display:block; font-weight:700; font-size:14px; margin-bottom:6px; }
+  .warnbox { background:#fff6e8; border:1px solid #f3d4a2; border-radius:8px; padding:10px 12px; font-size:14px; line-height:1.55; }
+  .warnbox:empty { display:none; }
+
+  /* 목록 */
+  .list-head { display:flex; align-items:center; gap:8px; margin:8px 0 16px; flex-wrap:wrap; }
+  .list-head h2 { margin:0; font-size:20px; flex:1; }
+  .card { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px; cursor:pointer; }
+  .card:hover { border-color:#b8b8c0; }
+  .card .t { font-weight:700; }
+  .card .s { color:var(--muted); font-size:13px; margin-top:2px; }
+  .badge { font-size:13px; padding:4px 10px; border-radius:999px; background:#eef0f5; color:var(--muted); white-space:nowrap; }
+  .badge.done { background:#e7f5ec; color:#1b7a3d; font-weight:700; }
+  .nothing { background:#fff; border:1px dashed var(--line); border-radius:12px; padding:40px; text-align:center; color:var(--muted); line-height:1.7; }
+
+  /* PDF 페이지 */
+  .pages { display:flex; flex-direction:column; align-items:center; gap:14px; padding:16px 0 60px; }
+  .pg { position:relative; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.12); }
+  .pg canvas { display:block; }
+  .ov { position:absolute; inset:0; }
+  .st { position:absolute; display:flex; align-items:center; justify-content:center; }
+  .st img { max-width:100%; max-height:100%; mix-blend-mode:multiply; pointer-events:none; }
+  .st.todo { border:2px dashed rgba(215,38,30,.55); border-radius:50%; cursor:pointer; background:rgba(255,255,255,.35); }
+  .st.todo:hover { background:rgba(255,235,233,.8); }
+  .st.todo span { font-size:10px; color:var(--red); font-weight:700; white-space:nowrap; }
+  .mk { position:absolute; cursor:grab; touch-action:none; outline:2px solid rgba(36,87,214,.7); outline-offset:1px; border-radius:4px; display:flex; align-items:center; justify-content:center; }
+  .mk.guess { outline-color:var(--warn); outline-width:3px; background:rgba(232,137,12,.12); }
+  .mk.drag { cursor:grabbing; z-index:5; }
+  .mk img { max-width:100%; max-height:100%; opacity:.9; mix-blend-mode:multiply; pointer-events:none; }
+  .mk em { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:2px; font-style:normal; font-size:11px; background:var(--accent); color:#fff; padding:0 5px; border-radius:4px; white-space:nowrap; pointer-events:none; display:none; z-index:6; }
+  .mk.guess em { background:var(--warn); display:block; }
+  .mk:hover em, .mk.drag em { display:block; }
+
+  /* 선생님 선택 */
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:999px; padding:6px 12px 6px 8px; cursor:pointer; user-select:none; background:#fff; font-size:14px; }
+  .chip.on { border-color:var(--accent); background:#edf2ff; }
+  .chip small { color:#1b7a3d; font-size:11.5px; }
+  .chip small.no { color:var(--warn); }
+  .sliders { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+
+  /* 도장 등록 */
+  .tgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .tcard { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px; text-align:center; }
+  .checker { background-color:#fff; background-image:linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%),linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%); background-size:14px 14px; background-position:0 0,7px 7px; }
+  .tcard .thumb { height:96px; border-radius:8px; display:flex; align-items:center; justify-content:center; margin-bottom:6px; }
+  .tcard .thumb img { max-height:84px; max-width:90%; }
+  .tcard .n { font-weight:700; }
+  .tcard .s { font-size:12px; color:var(--muted); margin:2px 0 8px; }
+  .crop { position:relative; display:inline-block; max-width:100%; touch-action:none; cursor:crosshair; border:1px solid var(--line); }
+  .crop canvas { display:block; max-width:100%; height:auto; }
+  .sel { position:absolute; border:2px solid var(--accent); background:rgba(36,87,214,.12); pointer-events:none; display:none; }
+  .regrow { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:16px; align-items:start; }
+  .preview { height:160px; border-radius:10px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); }
+  .preview img { max-height:140px; max-width:90%; }
+
+  /* 팝업 */
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; z-index:50; padding:16px; }
+  .modal { background:#fff; border-radius:14px; padding:22px; width:100%; max-width:380px; box-shadow:0 10px 40px rgba(0,0,0,.2); max-height:92vh; overflow:auto; }
+  .modal h3 { margin:0 0 6px; font-size:18px; }
+  .modal p { margin:0 0 14px; color:var(--muted); font-size:14px; line-height:1.5; }
+  .modal .field { margin-bottom:12px; }
+  .modal .pv { display:flex; justify-content:center; margin:6px 0 12px; min-height:90px; align-items:center; }
+  .modal .pv img { max-height:90px; }
+  .modal .err { color:var(--red); font-size:13.5px; min-height:20px; margin-bottom:8px; }
+  .actions { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+  .pin { letter-spacing:.4em; text-align:center; font-size:20px; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#222; color:#fff; padding:10px 18px; border-radius:999px; font-size:14px; z-index:60; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; text-align:center; }
+  .toast.show { opacity:1; }
+  @media (max-width:640px) { .regrow, .sliders { grid-template-columns:1fr; } #docbar .progress { flex-basis:100%; order:-1; } #docbar button { padding:6px 10px; } }
+  .placebar { position:sticky; top:62px; z-index:15; display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; background:#2457d6; color:#fff; border-radius:10px; padding:10px 14px; margin:10px auto 0; max-width:640px; font-size:14.5px; box-shadow:0 4px 14px rgba(36,87,214,.3); }
+  .placebar button { background:#fff; color:#2457d6; border:0; }
+  body.placing .pg { cursor:crosshair; outline:3px solid rgba(36,87,214,.35); }
