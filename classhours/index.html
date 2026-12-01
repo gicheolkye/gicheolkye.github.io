@@ -59,7 +59,7 @@ td input[type=number]{width:62px;text-align:right}
 td.assume input{background:var(--assume);border-color:#c9a400}
 tr.grp td{background:var(--soft);font-weight:700;font-size:15px;border-top:2px solid var(--line2)}
 tr.grp input{width:66px}
-tr.closed td{color:var(--mute);text-decoration:line-through}
+tr.closed td{color:var(--mute)}
 tr.closed td:last-child{text-decoration:none}
 tr.temp td{background:#f1ebfb}
 tr.temp input[data-rf="name"]{color:#5b2fa8;font-weight:700;border-color:#a98ad8}
@@ -1492,7 +1492,7 @@ function buildPagesOld(){
       var hs=[0,0,0], parts={}, any=false; r.items.forEach(function(s){ if(s.type!==ty) return; any=true; hs[s.grade-1]+=s.u; var kk=s.label.replace(/\(창체\)/,''); parts[kk]=parts[kk]||{u:s.u,n:0}; parts[kk].n++ });
       if(!any&&ty==='겸임') return;
       rows.push({lab:ty,u:'',s:'',h:hs.map(function(v){return v?fmt(v):''}),note:Object.keys(parts).map(function(kk){ return kk+'('+fmt(parts[kk].u)+'×'+parts[kk].n+')' }).join(', '),pool:true}) });
-    var nm2=(g.roster&&g.roster.length)?g.roster.map(function(t){ if(t.leave) return {s:'(휴)'+t.name,c:C.leave,w:'400',strike:true}; if(t.bj) return {s:t.name+'*',c:t.temp?C.temp:C.bj,w:'700'}; if(t.temp) return {s:t.name,c:C.temp,w:'700'}; return {s:t.name,c:'#111',w:'400'} }):String(g.teachers||'').split(' ').filter(Boolean).map(function(s){return {s:s,c:'#111',w:'400'}});
+    var nm2=(g.roster&&g.roster.length)?g.roster.map(function(t){ if(t.leave) return {s:'(휴)'+t.name,c:C.leave,w:'400'}; if(t.bj) return {s:t.name+'*',c:t.temp?C.temp:C.bj,w:'700'}; if(t.temp) return {s:t.name,c:C.temp,w:'700'}; return {s:t.name,c:'#111',w:'400'} }):String(g.teachers||'').split(' ').filter(Boolean).map(function(s){return {s:s,c:'#111',w:'400'}});
     blocks.push({g:g,r:r,rows:rows,nm:nm2});
   });
   var rowsS=[['교과 소계',R.sumN,fmt(R.sumB+R.sumX),R.sumNb,fmt(R.avgAll),'교과 총시수 / 평균']];
@@ -1512,7 +1512,7 @@ function buildPagesOld(){
   L=lay(RH); while(L.h>avail&&RH>6){ RH-=0.3; L=lay(RH) }
   var s=RH/30, F=function(sz,w){return FF(sz*s*1.12,w)};
   T((S.cfg.school?S.cfg.school+' ':'')+S.cfg.year+'학년도 '+S.cfg.sem+' 교원시수배당표',M,TOP/2,1500,'left',FF(46,'700').replace(FONT,SERIF),C.head);
-  (function(){ var lg=[{s:'평교사 평균 '+fmt(R.avgAll)+'시간',c:'#333',w:'700'},{s:'  |  ',c:'#999',w:'400'},{s:'이름*',c:C.bj,w:'700'},{s:'부장',c:'#444',w:'400'},{s:'  ',c:'#fff',w:'400'},{s:'이름',c:C.temp,w:'700'},{s:'기간제',c:'#444',w:'400'},{s:'  ',c:'#fff',w:'400'},{s:'(휴)이름',c:C.leave,w:'400',strike:true},{s:'휴직',c:'#444',w:'400'}];
+  (function(){ var lg=[{s:'평교사 평균 '+fmt(R.avgAll)+'시간',c:'#333',w:'700'},{s:'  |  ',c:'#999',w:'400'},{s:'이름*',c:C.bj,w:'700'},{s:'부장',c:'#444',w:'400'},{s:'  ',c:'#fff',w:'400'},{s:'이름',c:C.temp,w:'700'},{s:'기간제',c:'#444',w:'400'},{s:'  ',c:'#fff',w:'400'},{s:'(휴)이름',c:C.leave,w:'400'},{s:'휴직',c:'#444',w:'400'}];
     var probe=document.createElement('canvas').getContext('2d'), fs=26, sp, tw=0; probe.font=FF(fs); sp=probe.measureText(' ').width; lg.forEach(function(q){ probe.font=FF(fs,q.w); tw+=probe.measureText(q.s).width+sp });
     drawToks(lg,W-M-tw,TOP/2,fs) })();
   var ylast=TOP;
