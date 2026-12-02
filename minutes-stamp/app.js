@@ -12,6 +12,7 @@ function apiUrl() {
   const st = store('ms_api');
   return st && URL_RE.test(st) ? st : '';
 }
+function hasConfig() { return !!(window.CONFIG && URL_RE.test((window.CONFIG.WEBAPP_URL || '').trim())); }
 function call(fn) {
   const args = Array.prototype.slice.call(arguments, 1);
   if (window.MOCK_API) {
@@ -234,7 +235,7 @@ async function showList() {
     $app.querySelectorAll('.card').forEach(c => c.onclick = () => go(c.dataset.id));
     document.getElementById('new').onclick = () => showSetup(null);
     document.getElementById('tch').onclick = () => showTeachers();
-  }).catch(e => { if (/관리자 비밀번호/.test(errMsg(e))) adminPw = null; $app.innerHTML = '<div class="wrap"><div class="nothing">' + esc(errMsg(e)) + '<br><br><button id="retry">다시 시도</button> <button id="conn">웹 앱 주소 바꾸기</button></div></div>'; document.getElementById('retry').onclick = () => showList(); document.getElementById('conn').onclick = () => showConnect(); });
+  }).catch(e => { if (/관리자 비밀번호/.test(errMsg(e))) adminPw = null; $app.innerHTML = '<div class="wrap"><div class="nothing">' + esc(errMsg(e)) + '<br><br><button id="retry">다시 시도</button>' + (hasConfig() ? '' : ' <button id="conn">웹 앱 주소 바꾸기</button>') + '</div></div>'; document.getElementById('retry').onclick = () => showList(); const cb = document.getElementById('conn'); if (cb) cb.onclick = () => showConnect(); });
 }
 
 // 처음 한 번: 구글 웹 앱 주소 연결
