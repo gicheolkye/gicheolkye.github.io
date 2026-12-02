@@ -695,7 +695,7 @@ var FONT='"GGTitle","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",san
 var COLS=[['교과',96,'l'],['과목',296,'l'],['이수',130,'l'],['인원',76,'r'],['단위',64,'r'],['분반',64,'r'],['시수',70,'r'],['평균',84,'r'],['최대',70,'r'],['비고',162,'l']];
 function Pager(school,c){ this.pages=[]; this.school=school; this.c=c; this.y=0; this.head='' }
 Pager.prototype.newPage=function(head){
-  var cv=document.createElement('canvas'); cv.width=PW; cv.height=PH; var x=cv.getContext('2d');
+  var cv=document.createElement('canvas'); cv.width=PW; cv.height=PH; cv._txt=[]; var x=cv.getContext('2d');
   x.fillStyle='#fff'; x.fillRect(0,0,PW,PH); x.textBaseline='middle'; x.fillStyle='#111';
   x.font='700 30px '+SERIF; x.textAlign='left'; x.fillText((this.school?this.school+' ':'')+this.c.year+'학년도 수강인원 및 개설반수',MX,66);
   x.font='500 22px '+FONT; x.textAlign='right'; x.fillStyle='#444'; x.fillText(head,PW-MX,66);
@@ -783,24 +783,50 @@ function buildPages(){
   P.pages.forEach(function(cv,i){ var x=cv.getContext('2d'); x.font='400 18px '+FONT; x.fillStyle='#666'; x.textAlign='center'; x.textBaseline='middle'; x.fillText((i+1)+' / '+P.pages.length,PW/2,PH-44) });
   return P.pages;
 }
+/* PDF: 그림 위에 보이지 않는 글자 층을 얹어 글자 선택·검색·복사가 되게 함 */
+(function(){ var P2=CanvasRenderingContext2D.prototype, of=P2.fillText;
+  P2.fillText=function(s,x,y){ var c=this.canvas; s=String(s);
+    if(c&&c._txt&&s.trim()){ var fs=parseFloat((this.font.match(/([\d.]+)px/)||[0,12])[1]), w=this.measureText(s).width, al=this.textAlign, bl=this.textBaseline, tf=this.getTransform?this.getTransform():{a:1,d:1,e:0,f:0};
+      var x0=al==='center'?x-w/2:(al==='right'||al==='end')?x-w:x, yb=bl==='middle'?y+fs*0.36:bl==='top'||bl==='hanging'?y+fs*0.8:bl==='bottom'?y-fs*0.2:y;
+      c._txt.push({s:s,x:tf.a*x0+tf.e,y:tf.d*yb+tf.f,w:w*tf.a,fs:fs*tf.d}) }
+    return of.apply(this,arguments) } })();
+var GLYPHLESS='AAEAAAAKAIAAAwAgT1MvMkT/RmwAAAEoAAAAYGNtYXAADABzAAABkAAAADRnbHlmAAAAAAAAAcwAAAABaGVhZC2AZRYAAACsAAAANmhoZWEDIgMiAAAA5AAAACRobXR4A+gAAAAAAYgAAAAGbG9jYQAAAAAAAAHEAAAABm1heHAAAwACAAABCAAAACBuYW1lqWij/wAAAdAAAABmcG9zdAAHAAAAAAI4AAAAJgABAAAAAQAAX4f25F8PPPUAAwPoAAAAAOc1EhsAAAAA5zUSGwAAAAAAAAAAAAAAAwACAAAAAAAAAAEAAAMg/zgAAAPoAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAEAAAACAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwPoAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAACAAIAMgAAAAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAAD6AAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAIP//AAAAIP///+EAAQAAAAAAAAAAAAAAAAAAAAAAAAAEADYAAQAAAAAAAQAJAAAAAQAAAAAAAgAHAAkAAwABBAkAAQASABAAAwABBAkAAgAOACJHbHlwaExlc3NSZWd1bGFyAEcAbAB5AHAAaABMAGUAcwBzAFIAZQBnAHUAbABhAHIAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAADAAA=';
 function makePdf(canvases){
   var enc=new TextEncoder(), parts=[], len=0, offs=[];
   function push(x){ var b=typeof x==='string'?enc.encode(x):x; parts.push(b); len+=b.length }
   function obj(n,body){ offs[n]=len; push(n+' 0 obj\n'); push(body); push('\nendobj\n') }
+  function f2(v){ return (Math.round(v*100)/100).toString() }
   var n=canvases.length, kids=[]; for(var i=0;i<n;i++) kids.push((3+3*i)+' 0 R');
-  push('%PDF-1.4\n');
+  var FB=3+3*n; /* 글꼴 객체: Type0, CIDFont, 설명자, 글꼴 파일, ToUnicode */
+  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
   obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
   obj(2,'<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+n+' >>');
   canvases.forEach(function(cv,i){
-    var b64=cv.toDataURL('image/jpeg',0.9).split(',')[1], bin=atob(b64), bytes=new Uint8Array(bin.length);
+    var b64=cv.toDataURL('image/jpeg',0.92).split(',')[1], bin=atob(b64), bytes=new Uint8Array(bin.length);
     for(var k=0;k<bin.length;k++) bytes[k]=bin.charCodeAt(k);
-    var pg=3+3*i, ct=pg+1, im=pg+2, ls=cv.width>cv.height, PWp=cv.pdfW?String(cv.pdfW):(ls?'841.89':'595.28'), PHp=cv.pdfH?String(cv.pdfH):(ls?'595.28':'841.89'), content='q '+PWp+' 0 0 '+PHp+' 0 0 cm /Im0 Do Q';
-    obj(pg,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PWp+' '+PHp+'] /Resources << /XObject << /Im0 '+im+' 0 R >> >> /Contents '+ct+' 0 R >>');
+    var pg=3+3*i, ct=pg+1, im=pg+2, ls=cv.width>cv.height, PWp=cv.pdfW?String(cv.pdfW):(ls?'841.89':'595.28'), PHp=cv.pdfH?String(cv.pdfH):(ls?'595.28':'841.89');
+    var sx=parseFloat(PWp)/cv.width, sy=parseFloat(PHp)/cv.height, content='q '+PWp+' 0 0 '+PHp+' 0 0 cm /Im0 Do Q';
+    var tx=(cv._txt||[]).filter(function(q){return q.fs>0&&q.w>0});
+    if(tx.length){ content+='\nBT 3 Tr';
+      tx.forEach(function(q){ var hex='', cnt=0; for(var c=0;c<q.s.length;c++){ hex+=('000'+q.s.charCodeAt(c).toString(16)).slice(-4); cnt++ }
+        var fp=q.fs*sy, tz=100*(q.w*sx)/(cnt*fp);
+        content+='\n/F0 '+f2(fp)+' Tf '+f2(tz)+' Tz 1 0 0 1 '+f2(q.x*sx)+' '+f2(parseFloat(PHp)-q.y*sy)+' Tm <'+hex+'> Tj' });
+      content+='\nET'; }
+    obj(pg,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PWp+' '+PHp+'] /Resources << /XObject << /Im0 '+im+' 0 R >> /Font << /F0 '+FB+' 0 R >> >> /Contents '+ct+' 0 R >>');
     obj(ct,'<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream');
     offs[im]=len; push(im+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+cv.width+' /Height '+cv.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n');
     push(bytes); push('\nendstream\nendobj\n');
   });
-  var xref=len, total=3+3*n;
+  obj(FB,'<< /Type /Font /Subtype /Type0 /BaseFont /GlyphLess /Encoding /Identity-H /DescendantFonts ['+(FB+1)+' 0 R] /ToUnicode '+(FB+4)+' 0 R >>');
+  obj(FB+1,'<< /Type /Font /Subtype /CIDFontType2 /BaseFont /GlyphLess /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor '+(FB+2)+' 0 R /DW 1000 /CIDToGIDMap /Identity >>');
+  obj(FB+2,'<< /Type /FontDescriptor /FontName /GlyphLess /Flags 4 /FontBBox [0 -200 1000 800] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 '+(FB+3)+' 0 R >>');
+  var gb=atob(GLYPHLESS), ga=new Uint8Array(gb.length); for(var g=0;g<gb.length;g++) ga[g]=gb.charCodeAt(g);
+  offs[FB+3]=len; push((FB+3)+' 0 obj\n<< /Length '+ga.length+' /Length1 '+ga.length+' >>\nstream\n'); push(ga); push('\nendstream\nendobj\n');
+  var cm='/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n';
+  for(var a=0;a<256;a+=100){ var m=Math.min(100,256-a); cm+=m+' beginbfrange\n'; for(var b=a;b<a+m;b++){ var h=('0'+b.toString(16)).slice(-2); cm+='<'+h+'00> <'+h+'ff> <'+h+'00>\n' } cm+='endbfrange\n' }
+  cm+='endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend';
+  obj(FB+4,'<< /Length '+cm.length+' >>\nstream\n'+cm+'\nendstream');
+  var xref=len, total=FB+5;
   var x='xref\n0 '+total+'\n0000000000 65535 f \n';
   for(var j=1;j<total;j++) x+=('0000000000'+offs[j]).slice(-10)+' 00000 n \n';
   push(x+'trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
@@ -1263,10 +1289,50 @@ $('tRedo').onclick=function(){ refresh() };
 /* 기존 교원시수배당표에서 정원·부장 읽기 */
 $('tClear').onclick=function(){ Object.keys(GS).forEach(function(k){ var g=GS[k]; g.roster=[]; g.teachers=''; g.bjNames=[]; g.bhMatched=0; g.mc=0; g.nb=0; g.nAuto=true; g.cur=0; g.temp=0 }); oldSp=null; S.special=defaultSpecial(null); $('tStatus').textContent='불러온 명단을 지웠습니다.'; OPEN={}; refresh() };
 $('tPick').onclick=function(){ $('tFi').click() };
+/* 이 도구로 저장한 교원시수배당표 엑셀(교사 명단·교과별 요약 시트) 읽기 */
+function parseOwn(wb){
+  function sh(n){ var ws=wb.Sheets[n]; return ws?XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true,blankrows:false}):null }
+  var sum=sh('교과별 요약'), tl=sh('교사 명단'), main=sh('교원시수배당표'), calc=sh('정원·평균 시수 계산');
+  if(!tl&&!sum) return null;
+  var G={}, order=[], sp={}, sph={}, SPL={'진로교사':'career','전문상담교사':'counsel','보건교사':'health','교장':'principal','교감':'vice'};
+  function grp(nmv){ if(!G[nmv]){ G[nmv]={name:nmv,n:null,roster:[],courses:[]}; order.push(nmv) } return G[nmv] }
+  if(sum){ var hi=-1; for(var i=0;i<sum.length;i++){ var r=sum[i]||[]; if(nm(r[0])==='교과'&&nm(r[1])==='정원'){ hi=i; break } }
+    if(hi>=0) for(i=hi+1;i<sum.length;i++){ var r2=sum[i]||[], A=str(r2[0]); if(!A||/합계|학교\s*전체/.test(A)) continue;
+      var k=SPL[nm(A)]; if(k){ sp[k]=numStrict(r2[1]); var mh=String(r2[12]||'').match(/1인당\s*([\d.]+)/); if(mh) sph[k]=+mh[1]; continue }
+      grp(A).n=numStrict(r2[1]) } }
+  if(tl&&tl.length){ var hd=(tl[0]||[]).map(nm), ix=function(s){ return hd.indexOf(s) }, cG=ix('교과'), cT=ix('교사'), cL=ix('휴직'), cK=ix('기간제'), cB=ix('부장여부'), cD=ix('부서'), cH=ix('부장수업시수');
+    if(cG>=0&&cT>=0) for(i=1;i<tl.length;i++){ var q=tl[i]||[], gn=str(q[cG]), tn=str(q[cT]); if(!gn||!tn) continue;
+      var bj=cB>=0&&/부장/.test(str(q[cB])), hv=cH>=0?q[cH]:null;
+      grp(gn).roster.push({name:tn,leave:cL>=0&&!!str(q[cL]),temp:cK>=0&&!!str(q[cK]),bj:bj,dept:bj&&cD>=0?str(q[cD]):'',hrs:bj&&hv!=null&&hv!==''&&isFinite(+hv)?+hv:null}) } }
+  if(main){ var cur=null;
+    for(i=0;i<main.length;i++){ var m=main[i]||[], A2=str(m[0]), C2=str(m[2]);
+      if(A2){ cur=null; if(/합계/.test(A2)) continue; var gn2=A2.replace(/\s*\(정원[\s\S]*$/,'').trim(); if(!/\(정원/.test(A2)&&!G[gn2]) continue; cur=grp(gn2);
+        if(!cur.roster.length&&str(m[1])) cur.roster=str(m[1]).split(/\s*·\s*/).filter(Boolean).map(function(s){ return {name:s.replace(/\[(부장|휴직|기간제)\]/g,''),leave:/\[휴직\]/.test(s),temp:/\[기간제\]/.test(s),bj:/\[부장\]/.test(s),dept:'',hrs:null} });
+        if(cur.n==null){ var mn=A2.match(/정원\s*([\d.]+)/); if(mn) cur.n=+mn[1] } continue }
+      if(cur&&C2){ var mc=C2.match(/^([1-3])\s*\/\s*(.+?)\s*\(([\d.]+)\)\s*$/); if(mc) cur.courses.push({name:mc[2]+'('+mc[3]+')',hours:num(m[3])*num(m[4])}) } } }
+  var cfg={}; (calc||[]).forEach(function(r){ var s=str((r||[])[2]); var a=s.match(/비례상수\s*([\d.]+)/); if(a) cfg.ratio=+a[1]; var b=s.match(/한시적 증원\s*([\d.]+)/); if(b&&cfg.xtra==null) cfg.xtra=+b[1] });
+  var groups=order.map(function(k){ var g=G[k]; if(g.n==null) g.n=g.roster.filter(function(t){return !t.leave}).length; return g }).filter(function(g){ return g.roster.length||g.n>0 });
+  return groups.length?{groups:groups,sp:sp,sph:sph,cfg:cfg}:null;
+}
+function applyOwn(O,fname){
+  HINT={}; var tmp={};
+  O.groups.forEach(function(og){ og.courses.forEach(function(c){ var k=normC(c.name), u=parseFloat((c.name.match(/\(([\d.]+)\)\s*$/)||[0,1])[1])||1; tmp[k]=tmp[k]||[]; var e=tmp[k].filter(function(q){return q.g===og.name})[0]; if(e) e.sec+=c.hours/u; else tmp[k].push({g:og.name,sec:c.hours/u}) }) });
+  Object.keys(tmp).forEach(function(k){ if(tmp[k].length>1) HINT[k]=tmp[k] });
+  var nb=0, nt=0;
+  O.groups.forEach(function(og){ var g=GS[og.name]||(GS[og.name]=newGroup(og.name)), ro=og.roster;
+    g.n=og.n; g.nAuto=false; g.roster=ro; g.teachers=ro.map(function(t){return t.name}).join(' ');
+    g.cur=ro.filter(function(t){return !t.leave}).length; g.temp=ro.filter(function(t){return t.temp&&!t.leave}).length;
+    g.nb=0; g.bhMatched=0; g.mc=0; g.bjNames=[]; nb+=ro.filter(function(t){return t.bj&&!t.leave}).length; nt+=ro.length });
+  oldSp=O.sp; S.special=defaultSpecial(O.sp); S.special.forEach(function(s){ if(O.sph[s.key]!=null) s.hours=O.sph[s.key] });
+  ['ratio','xtra'].forEach(function(k){ if(O.cfg[k]!=null){ S.cfg[k]=O.cfg[k]; var el=document.querySelector('[data-tcfg="'+k+'"]'); if(el) el.value=O.cfg[k] } });
+  $('tStatus').textContent=fname+' · 이 도구로 저장한 배당표를 불러왔습니다: 교과 '+O.groups.length+'개, 교사 '+nt+'명(부장 '+nb+'명). 정원·부장·부서·부장 수업시수·휴직·기간제를 그대로 가져왔습니다. ‘명단 편집’에서 바뀐 사람을 고치세요.';
+  refresh(); OPEN={}; S.groups.forEach(function(g,k){ if(g.roster&&g.roster.length) OPEN[k]=true }); renderGroups(); showSub(2);
+}
 function loadOld(f){
   if(!f) return;
   f.arrayBuffer().then(function(buf){
-    var wb=XLSX.read(buf,{type:'array'}), P0=null;
+    var wb=XLSX.read(buf,{type:'array'}), P0=null, OWN=parseOwn(wb);
+    if(OWN){ applyOwn(OWN,f.name); return }
     for(var i=0;i<wb.SheetNames.length&&!P0;i++){ var ws=wb.Sheets[wb.SheetNames[i]], rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true,blankrows:true}), q=parseSisu(rows,ws['!merges']); if(q&&q.groups.length) P0=q }
     if(!P0){ $('tStatus').textContent='교원시수배당표 형식을 찾지 못했습니다.'; return }
     HINT={}; var tmp={}; P0.groups.forEach(function(og){ og.courses.forEach(function(c){ var k=normC(c.name); tmp[k]=tmp[k]||[]; var e=tmp[k].filter(function(q){return q.g===og.name})[0]; if(e) e.sec+=c.hours/Math.max(1,(parseFloat((c.name.match(/\((\d+)\)\s*$/)||[0,1])[1])||1)); else tmp[k].push({g:og.name,sec:c.hours/Math.max(1,(parseFloat((c.name.match(/\((\d+)\)\s*$/)||[0,1])[1])||1))}) }) });
@@ -1353,7 +1419,7 @@ var FONT='"GGTitle","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",san
 var COLS=[['교과',140,'l'],['정원',66,'r'],['부장',66,'r'],['교과시수',100,'r'],['재량',68,'r'],['진로',68,'r'],['교양',68,'r'],['겸임',68,'r'],['총시수',88,'r'],['평균',80,'r'],['교사별 시수',300,'l']];
 function Pager(){ this.pages=[]; this.y=0 }
 Pager.prototype.newPage=function(head){
-  var cv=document.createElement('canvas'); cv.width=PW; cv.height=PH; var x=cv.getContext('2d');
+  var cv=document.createElement('canvas'); cv.width=PW; cv.height=PH; cv._txt=[]; var x=cv.getContext('2d');
   x.fillStyle='#fff'; x.fillRect(0,0,PW,PH); x.textBaseline='middle'; x.fillStyle='#111';
   x.font='700 30px '+SERIF; x.textAlign='left'; x.fillText((S.cfg.school?S.cfg.school+' ':'')+S.cfg.year+'학년도 교원 시수 배당표',MX,66);
   x.font='500 22px '+FONT; x.textAlign='right'; x.fillStyle='#444'; x.fillText(head,PW-MX,66);
@@ -1472,7 +1538,7 @@ function buildPagesOld(){
   var R=RES, W=2780, H=1969, M=46, TOP=104, BOT=64, FF=function(sz,w){return (w||'400')+' '+Math.max(6,sz)+'px '+FONT};
   var base=[['과목',84,'l'],['교사명',210,'l'],['정원',54,'r'],['현원',54,'r'],['기간제',60,'r'],['학년/과목명(단위)',300,'l'],['운영단위',70,'r'],['개설반수',70,'r'],['1학년 소계',84,'r'],['2학년 소계',84,'r'],['3학년 소계',84,'r'],['과목 총시수',84,'r'],['부장 인원',66,'r'],['과목평균시수 (부장제외)',120,'r'],['비고',234,'l']];
   var GAP=34, colW=(W-2*M-GAP)/2, k=colW/1658, CW=base.map(function(c){return c[1]*k}), XS=[0,1].map(function(c){ var a=[M+c*(colW+GAP)]; CW.forEach(function(w){ a.push(a[a.length-1]+w) }); return a }), X=XS[0];
-  var cv=document.createElement('canvas'); cv.width=W; cv.height=H; cv.pdfW=1000.63; cv.pdfH=708.66; var x=cv.getContext('2d');
+  var cv=document.createElement('canvas'); cv.width=W; cv.height=H; cv.pdfW=1000.63; cv.pdfH=708.66; cv._txt=[]; var x=cv.getContext('2d');
   x.fillStyle='#fff'; x.fillRect(0,0,W,H); x.textBaseline='middle';
   function T(s,cx,cy,w,al,font,color){ x.font=font; x.fillStyle=color||'#111'; x.textAlign=al; s=String(s);
     var fm=font.match(/([\d.]+)px/); if(fm&&x.measureText(s).width>w){ var f0=+fm[1], fz=f0; while(fz>f0*0.7&&x.measureText(s).width>w){ fz-=0.5; x.font=font.replace(fm[0],fz+'px') } }
