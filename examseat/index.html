@@ -178,8 +178,16 @@
     <p class="sub">학년별로 아래 세 가지 파일을 한꺼번에 끌어다 놓으세요. 종류와 학년은 자동으로 알아냅니다(틀리면 직접 바꾸면 됩니다).</p>
     <div class="drop" id="drop">
       <b>여기에 엑셀 파일을 끌어다 놓거나 클릭해서 선택</b>
-      <small>.xlsx · .xls · .xlsm · .csv · 일정표 .pdf — 여러 개를 한 번에 올릴 수 있습니다</small>
-      <input type="file" id="fileIn" multiple accept=".xlsx,.xls,.xlsm,.csv,.pdf" hidden>
+      <small>.xlsx · .xls · .xlsm · .csv · 일정표 .pdf · 저장한 작업 .examseat — 여러 개를 한 번에 올릴 수 있습니다</small>
+      <input type="file" id="fileIn" multiple accept=".xlsx,.xls,.xlsm,.csv,.pdf,.examseat" hidden>
+    </div>
+    <div class="row" style="margin-top:10px;background:#f3f6fb;border:1px solid #d6e0f0;border-radius:8px;padding:8px 12px">
+      <b style="font-size:14px">💾 작업 파일</b>
+      <span class="muted" style="font-size:12.5px">올린 파일과 지금까지 한 설정(과목 옮기기·날짜·고사실 바꾸기·대기 장소·봉투·일정표 등)을 파일 하나로 저장해 두었다가, 나중에 그 파일만 올리면 그대로 이어서 할 수 있습니다.</span>
+      <span class="spacer"></span>
+      <button class="small" id="projLoad">작업 불러오기</button>
+      <button class="small primary" id="projSave">작업 저장</button>
+      <input type="file" id="projIn" accept=".examseat" hidden>
     </div>
     <div class="guide">
       <div><b>이동수업 강좌목록</b>강좌명·장소 열이 있는 파일 → 과목/분반을 나눠 고사실(장소)을 찾습니다.</div>
@@ -214,6 +222,7 @@
     <div class="row">
       <h2><span class="step">2</span>결과</h2>
       <span class="spacer"></span>
+      <button id="projSave2" title="올린 파일과 모든 설정을 .examseat 파일로 저장 → 나중에 올리면 이어서 작업">💾 작업 저장</button>
       <button class="primary" id="xlsxBtn">결과 엑셀 내려받기</button>
     </div>
     <div class="chips" id="chips"></div>
@@ -1613,12 +1622,69 @@ drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); });
 fileIn.addEventListener('change', () => { addFiles(fileIn.files); fileIn.value = ''; });
 
+// ---------- 작업 파일 저장 / 불러오기 (.examseat = ZIP 안에 project.json) ----------
+async function saveProject() {
+  if (!files.length) { toast('저장할 작업이 없습니다. 파일을 먼저 올려 주세요.'); return; }
+  busy(true, '작업 파일 만드는 중…');
+  try {
+    const P = {
+      app: 'examseat', v: 1, savedAt: new Date().toISOString(),
+      files: files.map(f => ({ name: f.name, rows: f.rows, kind: f.kind, grade: f.grade })),
+      overrides, dateMap, subjMoves, gatherRules, gradeSwap, waitPlaces, envCfg, stuCfg, schedCfg,
+      seatOpts: { rows: $('#optRows').value, cols: $('#optCols').value, order: $('#optOrder').value },
+      ran: !!result
+    };
+    const zip = new JSZip(); zip.file('project.json', JSON.stringify(P));
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const nm = `시험작업_${fileSafe(schedCfg.title || envCfg.title || '') ? fileSafe(schedCfg.title || envCfg.title) + '_' : ''}${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.examseat`;
+    busy(false); await saveFile(nm, blob);
+    toast('작업을 저장했습니다. 학생 개인정보가 들어 있으니 학교 컴퓨터 등 안전한 곳에 보관하세요.', 5000);
+  } catch (e) { busy(false); toast('저장 오류: ' + e.message, 5000); }
+}
+async function loadProject(file) {
+  let P;
+  try {
+    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const j = zip.file('project.json'); if (!j) throw new Error('작업 파일이 아닙니다');
+    P = JSON.parse(await j.async('string'));
+    if (P.app !== 'examseat') throw new Error('이 생성기의 작업 파일이 아닙니다');
+  } catch (e) { toast('작업 파일을 읽지 못했습니다: ' + e.message, 5000); return; }
+  files = (P.files || []).map(f => ({ id: ++uid, name: f.name, rows: f.rows, kind: f.kind, grade: f.grade }));
+  overrides = P.overrides || []; dateMap = P.dateMap || {}; subjMoves = P.subjMoves || []; gatherRules = P.gatherRules || [];
+  gradeSwap = P.gradeSwap || {}; waitPlaces = P.waitPlaces || {};
+  envCfg = Object.assign({ title: '', subj: {} }, P.envCfg || {});
+  stuCfg = Object.assign({ title: '', notice: '', useCode: false, codes: {}, url: '', key: '' }, P.stuCfg || {});
+  schedCfg = Object.assign(schedCfg, { manual: {}, extra: {}, dispNames: {}, times: {}, credits: {}, extraDates: [], gradePeriods: {} }, P.schedCfg || {});
+  try { localStorage.setItem('examseat.gradeSwap', JSON.stringify(gradeSwap)); } catch (e) {}
+  saveWaits(); saveEnv(); saveStu(); saveSched();
+  if (P.seatOpts) { $('#optRows').value = P.seatOpts.rows || 6; $('#optCols').value = P.seatOpts.cols || 5; $('#optOrder').value = P.seatOpts.order || 'col'; }
+  syncCfgInputs();
+  try { seatCache.clear(); envCache.clear(); } catch (e) {}
+  renderFiles();
+  const when = P.savedAt ? new Date(P.savedAt).toLocaleString('ko-KR') : '';
+  if (P.ran !== false && !$('#runBtn').disabled) { run(); }
+  toast(`작업을 불러왔습니다${when ? ` (${when} 저장)` : ''}: 파일 ${files.length}개`, 5000);
+}
+function syncCfgInputs() {
+  const set = (sel, v, chk) => { const el = $(sel); if (el) { if (chk) el.checked = !!v; else el.value = v ?? ''; } };
+  set('#envTitle', envCfg.title); set('#envLayout', envCfg.layout || '2up'); set('#envSpare', envCfg.spare !== false, true);
+  set('#stuTitle', stuCfg.title); set('#stuNotice', stuCfg.notice); set('#stuCode', stuCfg.useCode, true); set('#stuKey', stuCfg.key); set('#stuUrl', stuCfg.url || '');
+  set('#schedTitle', schedCfg.title); set('#schedArrive', schedCfg.arrive); set('#schedShowAll', schedCfg.showAll, true); set('#schedNotes', schedCfg.notes);
+  set('#schedDur', schedCfg.dur || 50); set('#schedBell', schedCfg.bellBefore ?? 5);
+}
+$('#projSave').addEventListener('click', saveProject);
+$('#projSave2').addEventListener('click', saveProject);
+$('#projLoad').addEventListener('click', () => $('#projIn').click());
+$('#projIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadProject(f); });
+
 async function addFiles(fileList) {
   const list = Array.from(fileList || []);
   if (!window.XLSX) { toast('엑셀 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.'); return; }
   let added = 0, skipped = [];
   for (const f of list) {
     if (/\.pdf$/i.test(f.name)) { await importSchedulePdf(f); continue; }
+    if (/\.examseat$/i.test(f.name)) { await loadProject(f); return; }
     try {
       const buf = await f.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array', cellDates: false });
