@@ -539,8 +539,34 @@
   // 학번 앞 세 자리 = 원적반 (20105 → 201, 2학년 1반)
   const homeOfId = id => { id = S(id); const n = parseInt(id.slice(1, 3), 10) || 0; return { room: id.slice(0, 3), label: `${id[0]}학년 ${n}반` }; };
   // 개인 시간표 칸 글자: 전체 자습(원적반) / 대기가 필요한 미응시(자습 + 대기 장소)
-  const studyCellText = (slot, id) => { const h = homeOfId(id); return `전체 자습\n${slotLabel(slot)}\n${h.label} (${h.room})`; };
-  const waitCellText = (slot, place) => `자습\n${slotLabel(slot)}\n${place ? '대기: ' + place : '대기 장소 미정'}`;
+  // 전체 자습 칸에 저장된 장소 '201 / 05' (학년 바꾸기 반영). 없으면 원적반 + 출석번호
+  const studyLoc = (v, id) => { const L = S(v).split('\n'); const m = /^(\d{3})\s*\/\s*(\d+)$/.exec(S(L[2]).trim()); return m ? { room: m[1], seat: m[2] } : { room: homeOfId(id).room, seat: S(id).slice(-2) }; };
+  const studyCellText = (slot, id, v) => { const l = studyLoc(v, id); return `전체 자습\n${slotLabel(slot)}\n${l.room} / ${l.seat}`; };
+  // 대기 장소 자리: 교시·장소별로 학번 순 번호, 36명마다 '도서관 (1/2)'처럼 나눔 (봉투·좌석표와 같음)
+  let WAIT_SEATS = new Map(), WAIT_GROUPS = [];
+  function waitSeats(grades, places) {
+    const m = new Map();
+    for (const w of waitList(grades)) {
+      const place = S(waitPlaceFor(places, w.grade, w.period, w.cls)).trim(); if (!place) continue;
+      const k = w.period + '|' + place.replace(/\s+/g, '');
+      if (!m.has(k)) m.set(k, { period: w.period, place, list: [] });
+      m.get(k).list.push(w);
+    }
+    WAIT_SEATS = new Map(); WAIT_GROUPS = [];
+    for (const x of [...m.values()].sort((a, b) => slotKey(a.period) - slotKey(b.period) || a.place.localeCompare(b.place, 'ko'))) {
+      const all = x.list.slice().sort((a, b) => a.id.localeCompare(b.id)), n = Math.ceil(all.length / 36);
+      for (let k = 0; k < n; k++) {
+        const room = n > 1 ? `${x.place} (${k + 1}/${n})` : x.place;
+        const list = all.slice(k * 36, k * 36 + 36).map((w, i) => ({ ...w, seat: i + 1 }));
+        list.forEach(w => WAIT_SEATS.set(w.period + '|' + w.id, { room, seat: w.seat }));
+        WAIT_GROUPS.push({ period: x.period, place: x.place, room, total: all.length, list });
+      }
+    }
+    return WAIT_GROUPS;
+  }
+  const waitSeatOf = (period, id) => WAIT_SEATS.get(S(period) + '|' + S(id)) || null;
+  const pad2 = n => String(n).padStart(2, '0');
+  const waitCellText = (slot, place, id) => { const ws = id ? waitSeatOf(slot, id) : null; return `자습\n${slotLabel(slot)}\n${ws ? `${ws.room} / ${pad2(ws.seat)}` : place ? place : '대기 장소 미정'}`; };
   // 3) 개인 시간표 변환 (UpdateTimetableFinal)
   function convertCell(cellVal, stuID, dictFull, dictSimple, warn) {
     const v = S(cellVal);
@@ -804,7 +830,7 @@
     ws.addRow(t.rows[0].map(v => /^\d{2}-\d{2}\(.\)\d+$/.test(S(v)) ? periodLabelC(v) : v));
     const iSeq = t.rows[0].map(S).indexOf('순번'), iIdW = t.rows[0].map(S).indexOf('학번');
     // 반별 시트(rowIdx 지정)는 순번을 1부터 다시 매김
-    idx.forEach((r, k) => ws.addRow(t.rows[r].map((v, j) => (rowIdx && j === iSeq) ? k + 1 : (j < 3 ? numIfNum(v) : isStudy(v) ? studyCellText(S(t.rows[0][j]), t.rows[r][iIdW]) : v))));
+    idx.forEach((r, k) => ws.addRow(t.rows[r].map((v, j) => (rowIdx && j === iSeq) ? k + 1 : (j < 3 ? numIfNum(v) : isStudy(v) ? studyCellText(S(t.rows[0][j]), t.rows[r][iIdW], v) : v))));
     ws.columns.forEach((col, i) => { col.width = i === 0 ? 6 : i === 1 ? 9 : i === 2 ? 10 : 19; });
     const iId = t.rows[0].map(S).indexOf('학번');
     ws.eachRow((row, rn) => {
@@ -819,7 +845,7 @@
           cell.fill = XL.yellow;
           const id = S(t.rows[src][iId]);
           const place = waitPlaceFor(waitPlaces, g.grade, S(t.rows[0][cn - 1]), parseInt(id.slice(1, 3), 10) || 0);
-          cell.value = waitCellText(S(t.rows[0][cn - 1]), place);
+          cell.value = waitCellText(S(t.rows[0][cn - 1]), place, id);
         }
       });
     });
@@ -853,11 +879,11 @@
     const t = g.timetable, v = S(t.rows[r][c]);
     const id = S(t.rows[r][t.rows[0].map(S).indexOf('학번')]);
     if (!v) return '';
-    if (isStudy(v)) { const h = homeOfId(id); return `전체 자습\n장소: 우리 반 교실 (${h.room})`; }
+    if (isStudy(v)) { const l = studyLoc(v, id); return `전체 자습\n장소: ${l.room === homeOfId(id).room ? '우리 반 교실' : roomLabelC(l.room)} (${l.room})\n좌석 ${parseInt(l.seat, 10)}번`; }
     if (v.includes('미응시')) {
       if (!t.highlights.has(r + ',' + c)) return '미응시';
-      const place = waitPlaceFor(waitPlaces, g.grade, S(t.rows[0][c]), parseInt(id.slice(1, 3), 10) || 0);
-      return '자습\n' + (place ? '대기 장소: ' + place : '대기 장소는 담임 선생님께 확인하세요');
+      const place = waitPlaceFor(waitPlaces, g.grade, S(t.rows[0][c]), parseInt(id.slice(1, 3), 10) || 0), ws = waitSeatOf(S(t.rows[0][c]), id);
+      return '자습\n' + (ws ? `대기 장소: ${ws.room}\n좌석 ${ws.seat}번` : place ? '대기 장소: ' + place : '대기 장소는 담임 선생님께 확인하세요');
     }
     const L = v.split('\n'); const subj = L[0] || '', loc = L[2] || '';
     const m = /^(.*?)\s*\/\s*(\d+)\s*$/.exec(loc);
@@ -1256,7 +1282,7 @@
   }
 
   // 일정표에서 넣은 전체 자습: 대상 반 학생 중 그 시간에 시험이 없는 학생 칸에 '전체 자습'
-  function applyStudy(g, cells) {
+  function applyStudy(g, cells, swapTo) {
     const t = g.timetable; let n = 0; if (!t) return 0;
     for (const [key, list] of Object.entries(cells || {})) {
       const items = (list || []).filter(it => it.study); if (!items.length) continue;
@@ -1266,7 +1292,8 @@
         const cls = parseInt(S(t.rows[r][iId]).slice(1, 3), 10) || 0;
         if (!items.some(it => { const set = parseClasses(it.classes); return !set || set.has(cls); })) continue;
         const v = S(t.rows[r][c]); if (v && !v.includes('미응시')) continue;
-        t.rows[r][c] = STUDY_CELL; n++;
+        const id = S(t.rows[r][iId]), gr = Number(swapTo) && Number(swapTo) !== g.grade ? Number(swapTo) : Number(id[0]) || g.grade;
+        t.rows[r][c] = `${STUDY_CELL}\n${gr}${id.slice(1, 3)} / ${id.slice(-2)}`; n++;
       }
     }
     t.highlights = computeHighlights(t.rows, t.dataCols);
@@ -1562,7 +1589,7 @@
     return wb.xlsx.writeBuffer();
   }
 
-  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses, parseSchedulePdfItems, planAlignMoves, applyExtraExams, pruneEmptyDates, subjectCode, applyStudy, isStudy, homeOfId, studyCellText, waitCellText };
+  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses, parseSchedulePdfItems, planAlignMoves, applyExtraExams, pruneEmptyDates, subjectCode, applyStudy, isStudy, homeOfId, studyCellText, waitCellText, waitSeats, waitSeatOf };
   if (typeof module !== 'undefined') module.exports = root.ExamCore;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1579,7 +1606,7 @@ let files = [];      // {id,name,rows,kind,grade,info}
 let result = null;
 let waitPlaces = {};  // '학년|교시' 또는 '학년|교시|반' → 장소
 try { waitPlaces = JSON.parse(localStorage.getItem('examseat.waitPlaces') || '{}') || {}; } catch (e) { waitPlaces = {}; }
-const saveWaits = () => { try { seatCache.clear(); } catch (e) {} try { localStorage.setItem('examseat.waitPlaces', JSON.stringify(waitPlaces)); } catch (e) {} };
+const saveWaits = () => { try { seatCache.clear(); } catch (e) {} try { if (result) C.waitSeats(result.grades, waitPlaces); } catch (e) {} try { localStorage.setItem('examseat.waitPlaces', JSON.stringify(waitPlaces)); } catch (e) {} };
 let overrides = [];
 let dateMap = {};    // 시험 날짜 바꾸기 {원래 'MM-DD(요)': 새 'MM-DD(요)'}
 let subjMoves = [];
@@ -1814,7 +1841,7 @@ function run(keepView) {
   for (const g of grades) {
     const ex = (schedCfg.extra || {})[g.grade]; if (!ex || !g.timetable) continue;
     const rep = C.applyExtraExams(g, ex.cells);
-    C.applyStudy(g, ex.cells);
+    C.applyStudy(g, ex.cells, gradeSwap[g.grade]);
     if (rep.clash.length) warnings.push({ kind: 'move', label: '추가 과목', title: `${g.grade}학년 일정표에서 추가한 과목`, body: `그 시간에 이미 다른 시험이 있어 넣지 못한 학생 ${rep.clash.length}명 (${esc(rep.clash.slice(0, 3).join(', '))}${rep.clash.length > 3 ? ' 등' : ''}).`, go: { tab: 'sched' }, goText: '① 일정표에서 확인하기' });
   }
   // 과목을 옮겨 시험이 하나도 없게 된 교시·날짜는 개인 시간표에서 지움 (미응시만 남은 열 없애기)
@@ -1865,6 +1892,7 @@ function run(keepView) {
     }
   }
   result = { grades, summary, periods, tts, conflicts, warnings, overrides, applied, waitPlaces, waits: C.waitList(grades), mvReport, mixes, gatherReport, swapReport };
+  C.waitSeats(grades, waitPlaces);
   renderResult(keepView);
 }
 
@@ -1989,9 +2017,10 @@ function renderTT() {
       if (c < 3) return `<td class="s" style="left:${lefts[c]}px;min-width:${widths[c]}px;max-width:${widths[c]}px">${esc(c === iSeq && clsF ? clsSeq.get(r) : v)}</td>`;
       if (t.highlights.has(r + ',' + c)) {
         const place = C.waitPlaceFor(waitPlaces, g.grade, S(h[c]), parseInt(S(row[iId]).slice(1, 3), 10) || 0);
-        return `<td class="hl">자습<small>${esc(periodLabel(S(h[c])))}</small>${place ? `<small>대기: ${esc(place)}</small>` : '<small class="none">대기 장소 미정</small>'}</td>`;
+        const ws = C.waitSeatOf(S(h[c]), row[iId]);
+        return `<td class="hl">자습<small>${esc(periodLabel(S(h[c])))}</small>${ws ? `<small>${esc(ws.room)} / ${String(ws.seat).padStart(2, '0')}</small>` : place ? `<small>${esc(place)}</small>` : '<small class="none">대기 장소 미정</small>'}</td>`;
       }
-      if (C.isStudy(v)) return `<td class="home">${esc(C.studyCellText(S(h[c]), row[iId]))}</td>`;
+      if (C.isStudy(v)) return `<td class="home">${esc(C.studyCellText(S(h[c]), row[iId], v))}</td>`;
       const cls = S(v).includes('미응시') ? 'miss' : /학년 \d+반$/.test(S(v)) ? 'home' : '';
       return `<td class="${cls}">${esc(v)}</td>`;
     }).join('') + '</tr>';
@@ -2036,12 +2065,9 @@ function waitCapCheck(notify) {
 }
 // 대기 장소별 봉투 (미응시 학생 명단)
 function waitEnvelopes(period) {
-  // 봉투 한 장에 36명까지 → 넘으면 여러 장으로 나눔 (도서관 (1/3) …)
-  return waitByPlace().filter(x => !period || x.period === period).flatMap(x => {
+  return C.waitSeats(result.grades, waitPlaces).filter(x => !period || x.period === period).map(x => {
     const gc = {}; x.list.forEach(w => gc[w.grade] = (gc[w.grade] || 0) + 1);
-    const grade = Number(Object.entries(gc).sort((a, b) => b[1] - a[1])[0][0]);
-    const all = x.list.slice().sort((a, b) => a.id.localeCompare(b.id)), n = Math.ceil(all.length / 36);
-    return Array.from({ length: n }, (_, k) => ({ period: x.period, room: n > 1 ? `${x.place} (${k + 1}/${n})` : x.place, subject: `미응시(대기) ${periodLabel(x.period)}`, grade, list: all.slice(k * 36, k * 36 + 36).map((w, i) => ({ seat: i + 1, id: w.id, name: w.name })), wait: true }));
+    return { period: x.period, room: x.room, subject: `미응시(대기) ${periodLabel(x.period)}`, grade: Number(Object.entries(gc).sort((a, b) => b[1] - a[1])[0][0]), list: x.list.map(w => ({ seat: w.seat, id: w.id, name: w.name })), wait: true };
   });
 }
 function waitStat() {
