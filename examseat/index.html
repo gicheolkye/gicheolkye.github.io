@@ -196,14 +196,7 @@
       <small>.xlsx · .xls · .xlsm · .csv · 일정표 .pdf · 저장한 작업 .examseat — 여러 개를 한 번에 올릴 수 있습니다</small>
       <input type="file" id="fileIn" multiple accept=".xlsx,.xls,.xlsm,.csv,.pdf,.examseat" hidden>
     </div>
-    <div class="row" style="margin-top:10px;background:#f3f6fb;border:1px solid #d6e0f0;border-radius:8px;padding:8px 12px">
-      <b style="font-size:14px">💾 작업 파일</b>
-      <span class="muted" style="font-size:12.5px">올린 파일과 지금까지 한 설정(과목 옮기기·날짜·고사실 바꾸기·대기 장소·봉투·일정표 등)을 파일 하나로 저장해 두었다가, 나중에 그 파일만 올리면 그대로 이어서 할 수 있습니다.</span>
-      <span class="spacer"></span>
-      <button class="small" id="projLoad">작업 불러오기</button>
-      <button class="small primary" id="projSave">작업 저장</button>
-      <input type="file" id="projIn" accept=".examseat" hidden>
-    </div>
+    <input type="file" id="projIn" accept=".examseat" hidden>
     <div class="guide">
       <div><b>이동수업 강좌목록</b>강좌명·장소 열이 있는 파일 → 과목/분반을 나눠 고사실(장소)을 찾습니다.</div>
       <div><b>고사실별 명렬표</b>교실(반)·좌석·과목·비고 열이 있는 파일 → 학생별 고사실을 붙입니다.</div>
@@ -237,7 +230,6 @@
     <div class="row">
       <h2><span class="step">2</span>결과</h2>
       <span class="spacer"></span>
-      <button id="projSave2" title="올린 파일과 모든 설정을 .examseat 파일로 저장 → 나중에 올리면 이어서 작업">💾 작업 저장</button>
       <button class="primary" id="xlsxBtn">결과 엑셀 내려받기</button>
     </div>
     <div class="chips" id="chips"></div>
@@ -310,7 +302,7 @@
         <button class="small" id="clsBook">반별 시트 한 파일</button>
       </div>
       <div class="scroll" style="margin-top:10px"><table class="grid" id="ttTable"></table></div>
-      <div class="legend"><span><i></i>미응시인데 그날 뒤에 볼 시험이 남은 칸(1교시 미응시·시험 사이 미응시) — 대기 장소가 필요한 학생</span></div>
+      <div class="legend"><span><i></i><b>자습</b> — 그 시간엔 시험이 없지만 그날 뒤에 시험이 남은 학생(1교시·시험 사이). 대기 장소와 좌석 번호가 함께 나옵니다</span></div>
     </div>
 
     <div data-p="sum" class="hidden">
@@ -319,7 +311,7 @@
     </div>
 
     <div data-p="wait" class="hidden">
-      <p class="sub" style="margin-bottom:10px">노란 칸(그날 뒤에 시험이 남아 있는 미응시) 학생들이 기다릴 장소를 적어 주세요. 교시마다 한 곳을 적거나, 인원이 많으면 <b>반별로 나누기</b>로 반마다 다른 장소를 줄 수 있습니다. 적은 장소는 개인 시간표 칸(“대기: ○○”)과 엑셀의 <b>대기 명단</b> 시트에 들어갑니다.</p>
+      <p class="sub" style="margin-bottom:10px">노란 칸(그날 뒤에 시험이 남아 있어 <b>자습</b>하며 기다리는 학생)의 대기 장소를 적어 주세요. 교시마다 한 곳을 적거나, 인원이 많으면 <b>반별로 나누기</b>로 반마다 다른 장소를 줄 수 있습니다. 한 장소에 30명이 넘으면 위에 알림이 뜹니다. 적은 장소는 학번 순으로 좌석 번호가 매겨져 개인 시간표 칸(“자습 / 날짜 교시 / 도서관 / 01”), 학생 조회, 엑셀의 대기 명단 시트, ④ 좌석표의 자습 좌석표, ⑥ 시험지 봉투의 대기 장소 봉투에 들어갑니다.</p>
       <div class="row" style="margin-bottom:10px">
         <input type="text" id="waitAll" placeholder="예: 도서관" style="font:inherit;font-size:13.5px;padding:5px 8px;border:1px solid #cfd3cf;border-radius:6px;width:180px">
         <button class="small" id="waitAllBtn">비어 있는 교시에 모두 넣기</button>
@@ -1740,9 +1732,6 @@ window.addEventListener('beforeunload', e => { if (dirty && files.length) { e.pr
 $('#tabs').addEventListener('click', () => setTimeout(updateStatus, 0));
 $('#hdrSave').addEventListener('click', saveProject);
 $('#hdrLoad').addEventListener('click', () => $('#projIn').click());
-$('#projSave').addEventListener('click', saveProject);
-$('#projSave2').addEventListener('click', saveProject);
-$('#projLoad').addEventListener('click', () => $('#projIn').click());
 $('#projIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadProject(f); });
 
 async function addFiles(fileList) {

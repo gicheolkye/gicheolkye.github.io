@@ -127,12 +127,23 @@ body:not(.tabT) #tPanel{display:none!important}
 #tSubTabs .tab{font-size:15.5px;padding:8px 16px}
 #mainTabs .tab.gap{margin-left:26px}
 #mainTabs .tab{font-size:17px;padding:11px 22px}
+
+/* 위쪽 초록 제목 막대 고정 + 작업 저장/불러오기 */
+header{position:sticky;top:0;z-index:40;background:var(--accent);color:#fff;margin-top:-32px;padding:14px 20px 12px;border-radius:0 0 10px 10px;box-shadow:0 2px 8px rgba(0,0,0,.15);--wf-accent:var(--accent)}
+header h1{color:#fff;font-size:26px;transition:font-size .15s}
+header .lead{color:rgba(255,255,255,.86);max-width:none;font-size:14px;margin-top:4px}
+header.compact .lead{display:none}
+header.compact h1{font-size:19px}
+header #wfBar{margin-top:8px}
+.redobar{top:var(--hdrH,0px)}
+@media print{header{position:static;background:none;color:inherit;box-shadow:none}header #wfBar{display:none}}
 </style>
 
 <main>
   <header>
     <h1>선택과목 개설반수 · 교원 시수 배당표</h1>
     <p class="lead">수강신청 내역과 교육과정 학점 배당표를 올리면, 학년·학기별로 열리는 과목을 확인하고 최대 반 인원에 맞춰 분반을 짜 줍니다. 반 수는 표에서 직접 조정할 수 있고, 그 결과로 교과별 교원 시수 배당표까지 만들어 엑셀·PDF로 저장합니다.</p>
+      <div id="wfBar"></div>
   </header>
 
   <div class="tabs" role="tablist" id="mainTabs" hidden><button class="tab" role="tab" type="button" data-main="1" aria-selected="true">① 선택과목 개설반수</button><button class="tab" role="tab" type="button" data-main="2" aria-selected="false">② 교원 시수 배당표</button></div>
@@ -1664,11 +1675,42 @@ $('tSubTabs').addEventListener('click',function(e){ var b=e.target.closest('[dat
 showSub(1);
 $('tOpenAll').onclick=function(){ S.groups.forEach(function(g,i){ OPEN[i]=true }); renderGroups() };
 $('tCloseAll').onclick=function(){ OPEN={}; renderGroups() };
-return {refresh:refresh,get S(){return S},get R(){return RES}};
+return {refresh:refresh,get S(){return S},get R(){return RES},
+  getState:function(){ return {S:S,GS:GS,EXTRA:EXTRA,CO:CO,HINT:HINT,MAIN:MAIN,SPDEF:SPDEF,oldSp:oldSp,OPEN:OPEN,TSUB:TSUB} },
+  setState:function(o){ if(!o) return; if(o.S) S=o.S; GS=o.GS||{}; EXTRA=o.EXTRA||[]; CO=o.CO||{}; HINT=o.HINT||{}; if(o.MAIN) MAIN=o.MAIN; SPDEF=o.SPDEF||null; oldSp=o.oldSp||null; OPEN=o.OPEN||{};
+    document.querySelectorAll('[data-tcfg]').forEach(function(el){ var k=el.getAttribute('data-tcfg'); if(S.cfg[k]!=null) el.value=S.cfg[k] });
+    if(o.TSUB) try{ showSub(o.TSUB) }catch(e){} }
+};
 })();
 
 window.__tool={handle:handle,get R(){return R},flatRows:flatRows};
 render();
 </script>
 
+
+<script src="/workfile.js"></script>
+<script>
+(function(){
+  if(!window.WorkFile) return;
+  var STATIC=['year','cap','tol','grow','chang','unit','tFmt'];
+  function inputs(){ var o={}; STATIC.forEach(function(id){ var el=document.getElementById(id); if(el) o[id]=el.type==='checkbox'?el.checked:el.value }); return o }
+  WorkFile.init({
+    app:'classhours', label:'개설반수_시수배당표', mount:'#wfBar',
+    getState:function(){ return {v:1, files:files, plans:plans, g1:g1, extra:extra, ov:ov, curSem:curSem, inputs:inputs(), teach:TEACH.getState()} },
+    isEmpty:function(st){ return !st.files.length && !st.plans.length },
+    info:function(){ var y=document.getElementById('year'); return (y?y.value+'학년도 · ':'')+'수강신청 '+files.length+'개 · 배당표 '+plans.length+'개' },
+    setState:function(st){
+      files=st.files||[]; plans=st.plans||[]; g1=st.g1||g1; extra=st.extra||[]; ov=st.ov||{sec:{},gt:{},unit:{},gub:{}}; curSem=st.curSem||curSem;
+      Object.keys(st.inputs||{}).forEach(function(id){ var el=document.getElementById(id); if(!el) return; if(el.type==='checkbox') el.checked=!!st.inputs[id]; else el.value=st.inputs[id] });
+      TEACH.setState(st.teach);
+      render();
+      document.getElementById('status').textContent='저장한 작업을 불러왔습니다: 수강신청 '+files.length+'개, 배당표 '+plans.length+'개';
+    }
+  });
+  var hdr=document.querySelector('header');
+  function size(){ document.documentElement.style.setProperty('--hdrH',(hdr.offsetHeight+6)+'px') }
+  window.addEventListener('scroll',function(){ hdr.classList.toggle('compact',window.scrollY>60); size() },{passive:true});
+  window.addEventListener('resize',size); size();
+})();
+</script>
 </body></html>
