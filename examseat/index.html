@@ -1553,7 +1553,7 @@
     for (const g of res.grades) {
       if (g.course) addSimple(g.grade + '학년 강좌목록', g.course.rows, [6, 8, 22, 14, 9, 7, 7, 16, 16, 8]);
       if (g.roster) addSimple(g.grade + '학년 고사실별 명렬표', g.roster.rows, [7, 6, 8, 6, 9, 13, 9, 10, 20, 9, 9]);
-      if (g.timetable && !g.synthetic) addTimetableSheet(wb, g.grade + '학년 개인 시간표', g, null, res.waitPlaces, null);
+      if (g.timetable) addTimetableSheet(wb, g.grade + '학년 개인 시간표', g, null, res.waitPlaces, null);
     }
     const waits = waitList(res.grades);
     if (waits.length) {
@@ -1882,6 +1882,9 @@ function run(keepView) {
     const grade = Number(gk);
     if (!m.students || !m.students.length || grades.some(g => g.grade === grade)) continue;
     const fg = C.buildFixedGrade(grade, m.students, Object.fromEntries(Object.entries(m.cells || {}).map(([k, v]) => [k, (v || []).filter(it => !it.study)])));
+    // 일정표에 넣은 전체 자습도 개인 시간표에 (학년 바꾸기 반영)
+    const studyCells = Object.fromEntries(Object.entries(m.cells || {}).map(([k, v]) => [k, (v || []).filter(it => it.study)]).filter(([, v]) => v.length));
+    if (Object.keys(studyCells).length) C.applyStudy(fg, studyCells, gradeSwap[grade]);
     if (fg.timetable.dataCols.length) {
       grades.push(fg);
       if (fg.clash.length) warnings.push({ kind: 'move', label: '일정 겹침', title: `${grade}학년 (직접 입력)`, body: `같은 시간에 시험이 두 개 잡힌 학생 ${fg.clash.length}명이 있습니다 (${esc(fg.clash.slice(0, 3).join(', '))}${fg.clash.length > 3 ? ' 등' : ''}). 대상 반을 확인하세요. 앞 과목으로 넣었습니다.`, go: { tab: 'sched' }, goText: '① 일정표에서 확인하기' });
@@ -1946,7 +1949,7 @@ function renderResult(keepView) {
   w.querySelectorAll('li[data-wi]').forEach(li => li.addEventListener('click', () => goWarning(R.warnings[+li.dataset.wi].go)));
   // 시간표 탭
   const sel = $('#ttGrade');
-  sel.innerHTML = R.grades.filter(g => g.timetable && !g.synthetic).map(g => `<option value="${g.grade}">${g.grade}학년 개인 시간표</option>`).join('');
+  sel.innerHTML = R.grades.filter(g => g.timetable).map(g => `<option value="${g.grade}">${g.grade}학년 개인 시간표${g.synthetic ? ' (명단 + 일정표)' : ''}</option>`).join('');
   if (keepView && prevGrade) sel.value = prevGrade;
   fillClassSelect();
   renderTT();
