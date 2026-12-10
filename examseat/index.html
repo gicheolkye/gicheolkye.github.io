@@ -161,6 +161,7 @@
   .chip2.sel{outline:2px solid var(--accent);background:var(--accent-soft)}
   .chip2.moved{border-color:#e7a37f;background:#fff7f2}
   .chip2.added{border-style:dashed;border-color:#3b6fd6}
+  #ttTable td.leave{background:#e6e6e6;color:#7a1f1f;font-weight:700}
   .chip2 em{font-style:normal;color:#e00000;font-weight:700;white-space:nowrap}
   .timeGrid{display:grid;grid-template-columns:auto auto auto 1fr;gap:4px 8px;align-items:center;font-size:13px}
   .timeGrid input{width:74px;font:inherit;font-size:13px;padding:4px 6px;border:1px solid #cfd3cf;border-radius:6px}
@@ -584,6 +585,23 @@
   }
   const waitSeatOf = (period, id) => WAIT_SEATS.get(S(period) + '|' + S(id)) || null;
   const pad2 = n => String(n).padStart(2, '0');
+  // 학적변동(전출·자퇴 등) 학생: 화면·엑셀용 시간표 사본에 그 학생 줄을 학번 순서에 끼워 넣음 (계산에는 쓰지 않음)
+  const LEAVE = '*학적\n';
+  const isLeave = v => S(v).startsWith(LEAVE);
+  const leaveText = v => S(v).slice(LEAVE.length);
+  function withLeavers(g, list) {
+    const t = g.timetable; if (!t || !list || !list.length) return g;
+    const h = t.rows[0].map(S), iId = h.indexOf('학번'), iNm = h.indexOf('이름'), iSeq = h.indexOf('순번');
+    const have = new Set(t.rows.slice(1).map(r => S(r[iId])));
+    const add = list.filter(x => S(x.id) && !have.has(S(x.id))); if (!add.length) return g;
+    const items = t.rows.slice(1).map((row, k) => ({ id: S(row[iId]), row, old: k + 1 }));
+    for (const x of add) { const row = h.map((_, j) => j === iId ? S(x.id) : j === iNm ? S(x.name) : j < 3 ? '' : LEAVE + (S(x.status) || '학적변동')); items.push({ id: S(x.id), row, old: -1 }); }
+    items.sort((a, b) => a.id.localeCompare(b.id));
+    const rows = [t.rows[0]], map = new Map();
+    items.forEach((it, k) => { const row = it.row.slice(); if (iSeq >= 0) row[iSeq] = String(k + 1); rows.push(row); if (it.old > 0) map.set(it.old, k + 1); });
+    const hl = new Set(); for (const key of t.highlights) { const [r, cc] = key.split(','); if (map.has(+r)) hl.add(map.get(+r) + ',' + cc); }
+    return Object.assign({}, g, { timetable: Object.assign({}, t, { rows, highlights: hl }) });
+  }
   // 자기 반 교실 시험 칸: 셋째 줄 '1학년 1반' → '101 / 05' (교실 / 출석번호)
   const homeCellText = (v, id) => { const L = S(v).split('\n'); const m = /^\s*([1-3])\s*학년\s*(\d+)\s*반\s*$/.exec(S(L[2])); if (!m || L.length < 3) return S(v); L[2] = `${m[1]}${pad2(m[2])} / ${S(id).slice(-2)}`; return L.join('\n'); };
   const waitCellText = (slot, place, id) => { const ws = id ? waitSeatOf(slot, id) : null; return `자습\n${slotLabel(slot)}\n${ws ? `${ws.room} / ${pad2(ws.seat)}` : place ? place : '대기 장소 미정'}`; };
@@ -850,7 +868,7 @@
     ws.addRow(t.rows[0].map(v => /^\d{2}-\d{2}\(.\)\d+$/.test(S(v)) ? periodLabelC(v) : v));
     const iSeq = t.rows[0].map(S).indexOf('순번'), iIdW = t.rows[0].map(S).indexOf('학번');
     // 반별 시트(rowIdx 지정)는 순번을 1부터 다시 매김
-    idx.forEach((r, k) => ws.addRow(t.rows[r].map((v, j) => (rowIdx && j === iSeq) ? k + 1 : (j < 3 ? numIfNum(v) : isStudy(v) ? studyCellText(S(t.rows[0][j]), t.rows[r][iIdW], v) : S(v).includes('미응시') ? v : homeCellText(v, t.rows[r][iIdW])))));
+    idx.forEach((r, k) => ws.addRow(t.rows[r].map((v, j) => (rowIdx && j === iSeq) ? k + 1 : (j < 3 ? numIfNum(v) : isLeave(v) ? leaveText(v) : isStudy(v) ? studyCellText(S(t.rows[0][j]), t.rows[r][iIdW], v) : S(v).includes('미응시') ? v : homeCellText(v, t.rows[r][iIdW])))));
     ws.columns.forEach((col, i) => { col.width = i === 0 ? 6 : i === 1 ? 9 : i === 2 ? 10 : 19; });
     const iId = t.rows[0].map(S).indexOf('학번');
     ws.eachRow((row, rn) => {
@@ -861,6 +879,7 @@
         cell.border = XL.border;
         cell.alignment = { wrapText: true, vertical: 'middle', horizontal: 'center' };
         if (hr) { cell.font = { bold: true }; cell.fill = XL.head; }
+        else if (cn > 3 && isLeave(t.rows[src][cn - 1])) { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3E3E3' } }; cell.font = { bold: true, color: { argb: 'FF7A1F1F' } }; }
         else if (t.highlights.has(src + ',' + (cn - 1))) {
           cell.fill = XL.yellow;
           const id = S(t.rows[src][iId]);
@@ -1609,7 +1628,7 @@
     return wb.xlsx.writeBuffer();
   }
 
-  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses, parseSchedulePdfItems, planAlignMoves, applyExtraExams, pruneEmptyDates, subjectCode, applyStudy, isStudy, homeOfId, studyCellText, waitCellText, waitSeats, waitSeatOf, homeCellText };
+  root.ExamCore = { S, detectKind, detectGrade, splitCourse, processCourses, processRoster, processTimetable, computeHighlights, buildSummary, seatData, seatConflicts, timetableRecords, convertCell, buildWorkbook, applyRoomOverrides, waitList, waitPlaceFor, classRows, buildClassWorkbook, buildStudentBook, studentCellText, studentTable, buildEnvelopeHwpx, scheduleData, schedDateLabel, buildScheduleWorkbook, applySubjectMoves, checkSubjectMove, slotKey, applyDateMap, spaceSubject, homeroomMix, suggestGather, applyHomeroomGather, applyGradeSwap, buildFixedGrade, parseStudentRows, parseClasses, parseSchedulePdfItems, planAlignMoves, applyExtraExams, pruneEmptyDates, subjectCode, applyStudy, isStudy, homeOfId, studyCellText, waitCellText, waitSeats, waitSeatOf, homeCellText, withLeavers, isLeave, leaveText };
   if (typeof module !== 'undefined') module.exports = root.ExamCore;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1679,7 +1698,7 @@ async function saveProject() {
       files: files.map(f => ({ name: f.name, rows: f.rows, kind: f.kind, grade: f.grade })),
       overrides, dateMap, subjMoves, gatherRules, gradeSwap, waitPlaces, envCfg, stuCfg, schedCfg,
       seatOpts: { rows: $('#optRows').value, cols: $('#optCols').value, order: $('#optOrder').value },
-      ran: !!result, roster: result ? rosterOfGrades(result.grades) : undefined, prevRoster
+      ran: !!result, roster: result ? rosterOfGrades(result.grades) : undefined, prevRoster, leavers
     };
     const zip = new JSZip(); zip.file('project.json', JSON.stringify(P));
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
@@ -1700,7 +1719,7 @@ async function loadProject(file) {
   } catch (e) { toast('작업 파일을 읽지 못했습니다: ' + e.message, 5000); return; }
   files = (P.files || []).map(f => ({ id: ++uid, name: f.name, rows: f.rows, kind: f.kind, grade: f.grade }));
   overrides = P.overrides || []; dateMap = P.dateMap || {}; subjMoves = P.subjMoves || []; gatherRules = P.gatherRules || [];
-  gradeSwap = P.gradeSwap || {}; waitPlaces = P.waitPlaces || {}; prevRoster = P.prevRoster || null; savePrev();
+  gradeSwap = P.gradeSwap || {}; waitPlaces = P.waitPlaces || {}; prevRoster = P.prevRoster || null; savePrev(); leavers = P.leavers || {}; saveLeavers();
   envCfg = Object.assign({ title: '', subj: {} }, P.envCfg || {});
   stuCfg = Object.assign({ title: '', notice: '', useCode: false, codes: {}, url: '', key: '' }, P.stuCfg || {});
   schedCfg = Object.assign(schedCfg, { manual: {}, extra: {}, dispNames: {}, times: {}, credits: {}, extraDates: [], gradePeriods: {} }, P.schedCfg || {});
@@ -1716,6 +1735,11 @@ async function loadProject(file) {
   toast(`작업을 불러왔습니다${when ? ` (${when} 저장)` : ''}: 파일 ${files.length}개`, 5000);
 }
 // ---------- 이전 시험과 인원 비교 ----------
+// 학적변동 학생 { 학번: { grade, name, status } } → 좌석표 빈자리와 개인 시간표에 표시
+let leavers = (() => { try { return JSON.parse(localStorage.getItem('examseat.leavers') || '{}'); } catch (e) { return {}; } })();
+const saveLeavers = () => { try { localStorage.setItem('examseat.leavers', JSON.stringify(leavers)); } catch (e) {} };
+const leaversFor = grade => Object.entries(leavers).filter(([, v]) => Number(v.grade) === Number(grade) && v.status).map(([id, v]) => ({ id, name: v.name, status: v.status }));
+const ttg = g => C.withLeavers(g, leaversFor(g.grade));
 // 이전 시험 명단 (인원 비교용): { name, savedAt, grades: { g: [[학번, 이름], ...] } }
 let prevRoster = (() => { try { return JSON.parse(localStorage.getItem('examseat.prevRoster') || 'null'); } catch (e) { return null; } })();
 const savePrev = () => { try { if (prevRoster) localStorage.setItem('examseat.prevRoster', JSON.stringify(prevRoster)); else localStorage.removeItem('examseat.prevRoster'); } catch (e) {} };
@@ -1759,18 +1783,42 @@ function renderCompare() {
   const box = $('#cmpResult'); if (!box) return;
   $('#cmpClear').classList.toggle('hidden', !prevRoster);
   $('#cmpName').innerHTML = prevRoster ? `비교 대상: <b>${esc(prevRoster.name)}</b>${prevRoster.savedAt ? ` (${esc(new Date(prevRoster.savedAt).toLocaleDateString('ko-KR'))} 저장)` : ''} · ${Object.entries(prevRoster.grades).map(([g, l]) => `${g}학년 ${l.length}명`).join(', ')}` : '지난 시험 작업 파일(.examseat)을 올리면 학년별 인원·명단이 같은지 확인합니다. 지금 작업은 바뀌지 않습니다.';
-  if (!prevRoster || !result) { box.innerHTML = prevRoster ? '<div class="muted">변환하면 비교 결과가 여기에 나옵니다.</div>' : ''; return; }
+  if (!prevRoster || !result) { box.innerHTML = (prevRoster ? '<div class="muted">변환하면 비교 결과가 여기에 나옵니다.</div>' : '') + (result ? leaverPanel() : ''); bindLeaverInputs(box); return; }
   const list = (arr, f) => arr.slice(0, 12).map(f).join(', ') + (arr.length > 12 ? ` 외 ${arr.length - 12}명` : '');
-  box.innerHTML = compareRoster(result.grades).map(r => {
+  box.innerHTML = '<datalist id="lvList"><option value="전출"><option value="자퇴"><option value="퇴학"><option value="유예"><option value="면제"><option value="위탁"><option value="장기결석"></datalist>' + compareRoster(result.grades).map(r => {
     if (r.none) return `<div>• <b>${r.grade}학년</b> ${r.now}명 <span class="muted">— 이전 작업에 ${r.grade}학년 명단이 없어 비교하지 않았습니다.</span></div>`;
     if (r.same) return `<div style="color:#1e7a46">✓ <b>${r.grade}학년</b> ${r.now}명 — 이전 시험과 명단이 같습니다.</div>`;
     const d = r.now - r.prev;
     return `<div style="margin-top:4px;padding:6px 10px;background:#fff4f2;border-radius:6px"><b style="color:#c0392b">⚠ ${r.grade}학년 ${r.prev}명 → ${r.now}명 (${d > 0 ? '+' : ''}${d})</b>` +
       (r.added.length ? `<br>새로 생긴 학생(전입?) ${r.added.length}명: ${esc(list(r.added, x => x[0] + ' ' + x[1]))}` : '') +
-      (r.removed.length ? `<br>없어진 학생(전출·자퇴?) ${r.removed.length}명: ${esc(list(r.removed, x => x[0] + ' ' + x[1]))}` : '') +
+      (r.removed.length ? `<br>없어진 학생(전출·자퇴?) ${r.removed.length}명 — 사유를 적으면 좌석표 빈자리와 개인 시간표에 표시됩니다:<div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 2px">${r.removed.map(x => `<label style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap">${esc(x[0] + ' ' + x[1])} <input class="lvIn" list="lvList" data-id="${esc(x[0])}" data-name="${esc(x[1])}" data-grade="${r.grade}" value="${esc((leavers[x[0]] || {}).status || '')}" placeholder="전출·자퇴…" style="width:76px;font-size:12.5px;padding:2px 4px"></label>`).join('')}</div>` : '') +
       (r.moved.length ? `<br>학번이 바뀐 학생 ${r.moved.length}명: ${esc(list(r.moved, x => `${x[2]} ${x[0]}→${x[1]}`))}` : '') +
       (r.renamed.length ? `<br>같은 학번, 이름이 다른 학생 ${r.renamed.length}명: ${esc(list(r.renamed, x => `${x[0]} ${x[1]}→${x[2]}`))}` : '') + '</div>';
-  }).join('');
+  }).join('') + leaverPanel();
+  bindLeaverInputs(box);
+}
+// 학적변동 목록 + 직접 추가
+function leaverPanel() {
+  const all = Object.entries(leavers).filter(([, v]) => v.status).sort((a, b) => a[0].localeCompare(b[0]));
+  return `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line,#dde3ea)"><b>학적변동 표시</b> <span class="muted" style="font-size:12.5px">전입 학생은 그냥 명단에 들어가고, 전출·자퇴 등은 아래에 적으면 좌석표 빈자리에 회색으로, 개인 시간표에 그 학생 줄로 표시됩니다.</span>` +
+    (all.length ? `<div style="margin:4px 0">${all.map(([id, v]) => `<span style="display:inline-block;background:#eee;border-radius:999px;padding:1px 4px 1px 10px;margin:2px 4px 2px 0">${esc(id)} ${esc(v.name)} · <b style="color:#7a1f1f">${esc(v.status)}</b> <button class="x lvDel" data-id="${esc(id)}" title="빼기">×</button></span>`).join('')}</div>` : '') +
+    `<div class="row" style="gap:6px;margin-top:4px"><input id="lvId" placeholder="학번" style="width:70px;font-size:12.5px;padding:2px 4px"><input id="lvNm" placeholder="이름" style="width:70px;font-size:12.5px;padding:2px 4px"><input id="lvSt" list="lvList" placeholder="사유 (전출·자퇴…)" style="width:110px;font-size:12.5px;padding:2px 4px"><button class="small" id="lvAdd">직접 추가</button></div></div>`;
+}
+function bindLeaverInputs(box) {
+  if (!box.querySelector('#lvList')) box.insertAdjacentHTML('afterbegin', '<datalist id="lvList"><option value="전출"><option value="자퇴"><option value="퇴학"><option value="유예"><option value="면제"><option value="위탁"><option value="장기결석"></datalist>');
+  const apply = msg => { saveLeavers(); markDirty(); recompute(msg); };
+  box.querySelectorAll('.lvIn').forEach(inp => inp.addEventListener('change', () => {
+    const v = inp.value.trim(), id = inp.dataset.id;
+    if (v) leavers[id] = { grade: Number(inp.dataset.grade), name: inp.dataset.name, status: v }; else delete leavers[id];
+    apply(v ? `${inp.dataset.name}: ${v} 표시` : `${inp.dataset.name}: 표시를 뺐습니다`);
+  }));
+  box.querySelectorAll('.lvDel').forEach(b => b.addEventListener('click', () => { delete leavers[b.dataset.id]; apply('학적변동 표시를 뺐습니다'); }));
+  const add = box.querySelector('#lvAdd');
+  if (add) add.addEventListener('click', () => {
+    const id = $('#lvId').value.replace(/\D/g, ''), nm = $('#lvNm').value.trim(), st = $('#lvSt').value.trim();
+    if (!/^\d{5}$/.test(id) || !nm || !st) { toast('학번(5자리), 이름, 사유를 모두 적어 주세요.'); return; }
+    leavers[id] = { grade: Number(id[0]), name: nm, status: st }; apply(`${nm}: ${st} 표시`);
+  });
 }
 async function loadCompare(file) {
   try {
@@ -2097,7 +2145,7 @@ $('#clsOne').addEventListener('click', async () => {
   const cls = Number($('#ttClass').value);
   if (!cls) { toast('위에서 반을 먼저 골라 주세요. (전체를 받으려면 묶음 버튼)'); $('#ttClass').focus(); return; }
   busy(true, '엑셀 만드는 중…');
-  try { const buf = await C.buildClassWorkbook(ExcelJS, g, [cls], waitPlaces, clsTitle); busy(false); await saveFile(`개인시간표_${g.grade}학년_${cls}반.xlsx`, new Blob([buf], { type: XLSX_MIME })); }
+  try { const buf = await C.buildClassWorkbook(ExcelJS, ttg(g), [cls], waitPlaces, clsTitle); busy(false); await saveFile(`개인시간표_${g.grade}학년_${cls}반.xlsx`, new Blob([buf], { type: XLSX_MIME })); }
   catch (e) { busy(false); toast('엑셀 오류: ' + e.message); }
 });
 $('#clsZip').addEventListener('click', async () => {
@@ -2105,7 +2153,7 @@ $('#clsZip').addEventListener('click', async () => {
   busy(true, '반별 엑셀 만드는 중…');
   try {
     const zip = new JSZip();
-    for (const cls of C.classRows(g).keys()) zip.file(`개인시간표_${g.grade}학년_${cls}반.xlsx`, await C.buildClassWorkbook(ExcelJS, g, [cls], waitPlaces, clsTitle));
+    for (const cls of C.classRows(ttg(g)).keys()) zip.file(`개인시간표_${g.grade}학년_${cls}반.xlsx`, await C.buildClassWorkbook(ExcelJS, ttg(g), [cls], waitPlaces, clsTitle));
     const out = await zip.generateAsync({ type: 'blob' }); busy(false);
     await saveFile(`개인시간표_${g.grade}학년_반별.zip`, out);
   } catch (e) { busy(false); toast('ZIP 오류: ' + e.message); }
@@ -2113,11 +2161,11 @@ $('#clsZip').addEventListener('click', async () => {
 $('#clsBook').addEventListener('click', async () => {
   const g = curGrade(); if (!g) return;
   busy(true, '엑셀 만드는 중…');
-  try { const buf = await C.buildClassWorkbook(ExcelJS, g, [...C.classRows(g).keys()], waitPlaces, clsTitle); busy(false); await saveFile(`개인시간표_${g.grade}학년_반별시트.xlsx`, new Blob([buf], { type: XLSX_MIME })); }
+  try { const buf = await C.buildClassWorkbook(ExcelJS, ttg(g), [...C.classRows(ttg(g)).keys()], waitPlaces, clsTitle); busy(false); await saveFile(`개인시간표_${g.grade}학년_반별시트.xlsx`, new Blob([buf], { type: XLSX_MIME })); }
   catch (e) { busy(false); toast('엑셀 오류: ' + e.message); }
 });
 function renderTT() {
-  const g = result.grades.find(x => x.grade == $('#ttGrade').value);
+  const g0 = result.grades.find(x => x.grade == $('#ttGrade').value), g = g0 && ttg(g0);
   const tbl = $('#ttTable');
   if (!g) { tbl.innerHTML = ''; return; }
   const t = g.timetable, h = t.rows[0];
@@ -2142,6 +2190,7 @@ function renderTT() {
         const ws = C.waitSeatOf(S(h[c]), row[iId]);
         return `<td class="hl">자습<small>${esc(periodLabel(S(h[c])))}</small>${ws ? `<small>${esc(ws.room)} / ${String(ws.seat).padStart(2, '0')}</small>` : place ? `<small>${esc(place)}</small>` : '<small class="none">대기 장소 미정</small>'}</td>`;
       }
+      if (C.isLeave(v)) return `<td class="leave">${esc(C.leaveText(v))}</td>`;
       if (C.isStudy(v)) return `<td class="home">${esc(C.studyCellText(S(h[c]), row[iId], v))}</td>`;
       const cls = S(v).includes('미응시') ? 'miss' : /학년 \d+반$/.test(S(v)) ? 'home' : '';
       return `<td class="${cls}">${esc(cls === 'home' ? C.homeCellText(v, row[iId]) : v)}</td>`;
@@ -3351,10 +3400,28 @@ function roomSort(a, b) {
   return a.localeCompare(b, 'ko');
 }
 
-function drawRoom(period, room, list) {
+// 학적변동 학생의 자리: 같은 반 학생들이 출석번호 = 좌석번호로 앉은 고사실(자기 반·학년 바꾼 교실)의 그 번호 빈자리
+function leaverSeatsFor(data) {
+  const out = new Map(), lvs = Object.entries(leavers).filter(([, v]) => v.status);
+  if (!lvs.length) return out;
+  for (const [id, v] of lvs) {
+    const cls = id.slice(0, 3), no = parseInt(id.slice(-2), 10); let best = null, bestN = 0;
+    for (const [room, list] of data) {
+      const mates = list.filter(s => S(s.id).slice(0, 3) === cls); if (mates.length < 3) continue;
+      const ok = mates.filter(s => s.seat === parseInt(S(s.id).slice(-2), 10)).length;
+      if (ok >= mates.length * 0.8 && ok > bestN) { best = room; bestN = ok; }
+    }
+    if (!best || data.get(best).some(s => s.seat === no) || (out.get(best) || []).some(s => s.seat === no)) continue;
+    if (!out.has(best)) out.set(best, []);
+    out.get(best).push({ id, name: v.name, status: v.status, seat: no });
+  }
+  return out;
+}
+function drawRoom(period, room, list, leaves) {
+  leaves = leaves || [];
   let rows = Math.max(1, +$('#optRows').value || 6), cols = Math.max(1, +$('#optCols').value || 5);
   const order = $('#optOrder').value;
-  const maxSeat = Math.max(0, ...list.map(s => s.seat || 0));
+  const maxSeat = Math.max(0, ...list.map(s => s.seat || 0), ...leaves.map(s => s.seat || 0));
   if (maxSeat > rows * cols) { if (order === 'col') cols = Math.ceil(maxSeat / rows); else rows = Math.ceil(maxSeat / cols); }
   const cw = 200, ch = 140, pad = 40, top = 210;
   const W = pad * 2 + cols * cw, H = top + rows * ch + pad;
@@ -3375,8 +3442,14 @@ function drawRoom(period, room, list) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const idx = order === 'col' ? c * rows + r + 1 : r * cols + c + 1;
     const X = pad + c * cw, Y = top + r * ch;
-    const occ = bySeat.get(idx) || [];
+    const occ = bySeat.get(idx) || [], lvHere = !occ.length && leaves.find(s => s.seat === idx);
     if (occ.length > 1) { x.fillStyle = '#fde3d6'; x.fillRect(X, Y, cw, ch); }
+    if (lvHere) {   // 학적변동: 회색 칸에 사유와 이름
+      x.fillStyle = '#e4e4e4'; x.fillRect(X, Y, cw, ch);
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#7a1f1f'; x.font = `700 30px ${FONT}`; x.fillText(lvHere.status, X + cw / 2, Y + 50, cw - 16);
+      x.fillStyle = '#666'; x.font = `500 19px ${FONT}`; x.fillText(`${lvHere.id} ${lvHere.name}`, X + cw / 2, Y + 94, cw - 16);
+    }
     x.lineWidth = 1.4; x.strokeStyle = '#333'; x.strokeRect(X, Y, cw, ch);
     x.fillStyle = '#2350c8'; x.font = `500 17px ${FONT}`; x.textAlign = 'right'; x.textBaseline = 'top';
     x.fillText(String(idx), X + cw - 8, Y + 6);
@@ -3400,7 +3473,8 @@ function drawRoom(period, room, list) {
 function periodCanvases(period) {
   if (seatCache.has(period)) return seatCache.get(period);
   const data = C.seatData(result.tts, period);
-  const out = [...data.keys()].sort(roomSort).map(room => ({ room, list: data.get(room), canvas: drawRoom(period, room, data.get(room)) }));
+  const lv = leaverSeatsFor(data);
+  const out = [...data.keys()].sort(roomSort).map(room => ({ room, list: data.get(room), canvas: drawRoom(period, room, data.get(room), lv.get(room) || []) }));
   // 대기 장소(자습) 좌석표: 학번 순으로 1번부터
   //  (봉투와 같은 묶음·번호: 36명이 넘으면 '도서관 (1/2)'처럼 나눔)
   for (const e of waitEnvelopes(period)) {
@@ -3601,7 +3675,7 @@ $('#xlsxBtn').addEventListener('click', async () => {
   if (!result) return;
   busy(true, '엑셀 만드는 중…');
   try {
-    const buf = await C.buildWorkbook(ExcelJS, result);
+    const buf = await C.buildWorkbook(ExcelJS, Object.assign({}, result, { grades: result.grades.map(ttg) }));
     busy(false);
     const d = new Date(), stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
     await saveFile(`시험시간표_변환결과_${stamp}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
