@@ -2366,7 +2366,7 @@ function teacherMap() {  // 'grade|과목' → '김○○, 이○○'
 }
 // 봉투 목록: 교시 → 고사장 → 과목
 function envelopes(period) {
-  const data = C.seatData(result.tts, period), out = [];
+  const data = C.seatData(result.tts, period), out = [], lv = leaverSeatsFor(data);
   for (const room of [...data.keys()].sort(roomSort)) {
     const bySubj = {};
     data.get(room).forEach(s => (bySubj[s.subject] = bySubj[s.subject] || []).push(s));
@@ -2374,7 +2374,13 @@ function envelopes(period) {
       const list = bySubj[subj].slice().sort((a, b) => a.seat - b.seat);
       const gcnt = {}; list.forEach(s => gcnt[s.id[0]] = (gcnt[s.id[0]] || 0) + 1);
       const grade = Number(Object.entries(gcnt).sort((a, b) => b[1] - a[1])[0][0]);
-      out.push({ period, room, subject: subj, grade, list });
+      out.push({ period, room, subject: subj, grade, list, leaves: [] });
+    }
+    // 학적변동 학생: 그 고사실에서 같은 반 학생이 가장 많은 과목 봉투의 빈 번호에
+    for (const L of lv.get(room) || []) {
+      const mine = out.filter(e => e.period === period && e.room === room);
+      const best = mine.sort((a, b) => b.list.filter(s => S(s.id).slice(0, 3) === L.id.slice(0, 3)).length - a.list.filter(s => S(s.id).slice(0, 3) === L.id.slice(0, 3)).length)[0];
+      if (best) best.leaves.push({ seat: L.seat, id: L.id, name: `${L.name}(${L.status})`, leave: true });
     }
   }
   return out;
@@ -2522,14 +2528,16 @@ function drawEnvelope(e) {
     x.font = `400 ${k(lines.length > 1 ? 3.4 : 3.9)}px ${FONT}`;
     lines.forEach((ln, j) => x.fillText(ln, k(xx), k(tblT + headH / 2 + (j - (lines.length - 1) / 2) * 4)));
   });
-  const bySeat = new Map(); e.list.forEach(s => bySeat.set(s.seat, s));
+  const bySeat = new Map(); e.list.forEach(s => bySeat.set(s.seat, s)); (e.leaves || []).forEach(s => { if (!bySeat.has(s.seat)) bySeat.set(s.seat, s); });
   for (let n = 1; n <= half * 2; n++) {
     const h = n <= half ? 0 : 1, r = (n - 1) % half, yy = k(tblT + headH + rowh * (r + 0.5) + 0.2);
     x.font = `400 ${k(3.9)}px ${FONT}`; x.fillText(String(n).padStart(2, '0'), k(colXs[h * 3] + colW[0] / 2), yy);
     const s = bySeat.get(n);
     if (s) {
       x.font = `400 ${k(3.9)}px ${FONT}`; x.fillText(s.id, k(colXs[h * 3 + 1] + colW[1] / 2), yy);
+      if (s.leave) x.fillStyle = '#7a1f1f';
       fitFont(x, s.name, 500, k(3.9), k(colW[2] - 2)); x.fillText(s.name, k(colXs[h * 3 + 2] + colW[2] / 2), yy);
+      x.fillStyle = '#000';
     }
   }
   const extra = e.list.filter(s => !(s.seat >= 1 && s.seat <= half * 2));
@@ -2541,7 +2549,7 @@ function drawEnvelope(e) {
   return cv;
 }
 function envCanvas(e) {
-  const key = e.period + '|' + e.room + '|' + e.subject + (e.wait ? '|' + e.list.map(s => s.id).join(',') : '');
+  const key = e.period + '|' + e.room + '|' + e.subject + (e.wait ? '|' + e.list.map(s => s.id).join(',') : '') + ((e.leaves || []).length ? '|' + e.leaves.map(s => s.id + s.name).join(',') : '');
   if (!envCache.has(key)) envCache.set(key, drawEnvelope(e));
   return envCache.get(key);
 }
@@ -2606,7 +2614,7 @@ function hwpxItems(envList) {
   for (const [k, list] of groups) {
     const e0 = list[0], inf = subjInfo(e0.grade, e0.subject);
     const title = (envCfg.title || '').replace(/\{학년\}/g, e0.grade);
-    for (const e of list) items.push({ kind: 'room', title, hall: examHall(e.room), subject: e.subject, code: inf.code, pages: inf.pages, count: e.list.length, teacher: inf.teacher, seats: e.list });
+    for (const e of list) items.push({ kind: 'room', title, hall: examHall(e.room), subject: e.subject, code: inf.code, pages: inf.pages, count: e.list.length, teacher: inf.teacher, seats: e.list.concat((e.leaves || []).filter(l => !e.list.some(s => s.seat === l.seat))).sort((a, b) => a.seat - b.seat) });
     if (envCfg.spare !== false && !e0.wait) items.push({ kind: 'spare', title, subject: e0.subject, code: inf.code, pages: inf.pages, teacher: inf.teacher });
   }
   return items;
