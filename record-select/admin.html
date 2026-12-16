@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>세특 학기 선택 · 관리자</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:light-dark(#f6f7f9,#1e2228);--paper:light-dark(#fff,#272c33);--ink:light-dark(#1b1f24,#eef0f3);--mute:light-dark(#5f6670,#b4bac3);--line:light-dark(#d5d9df,#454c56);--soft:light-dark(#fff4f6,#33282c);--red:light-dark(#d4002a,#ff7a8f);--ok:light-dark(#0a6b3d,#5fd99b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 6px;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px}
+.mute{color:var(--mute)}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--paper);border-radius:6px;cursor:pointer;font-weight:500}
+button.pri{background:var(--ink);color:var(--paper)}
+button:disabled{opacity:.4;cursor:default}
+button.sm{min-height:38px;padding:0 12px;font-size:14px}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input,select{border:2px solid var(--line);background:var(--paper);border-radius:6px;padding:8px 12px;min-height:44px;width:100%}
+.err{color:var(--red);margin:10px 0 0;min-height:1.6em}
+header{position:relative}
+.theme{position:absolute;top:16px;right:max(5vw,16px);display:flex;border:2px solid var(--line);border-radius:99px;overflow:hidden;background:var(--paper)}
+.theme button{border:0;border-radius:0;min-height:38px;padding:0 14px;font-size:14px;background:transparent;color:var(--mute)}
+.theme button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+@media(max-width:600px){.theme{position:static;margin:0 0 14px;width:max-content}}
+.gate{max-width:420px;display:grid;gap:10px}
+.gate label{font-size:14px;font-weight:500}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:22px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.kpi span{font-size:14px;color:var(--mute);display:block}
+.kpi b{font-size:34px;line-height:1.15;font-variant-numeric:tabular-nums}
+.kpi small{font-size:13px;color:var(--mute);margin-left:4px}
+.kpi.k1{border-top:4px solid var(--ink)}.kpi.k2{border-top:4px solid var(--red)}.kpi.k0{border-top:4px dashed var(--line)}
+.bar{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--line);margin:-8px 0 26px}
+.bar i{display:block;height:100%}
+.bar .b1{background:var(--ink)}.bar .b2{background:var(--red)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:-18px 0 26px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:0}
+
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:22px;margin-bottom:28px}
+@media(max-width:860px){.cols{grid-template-columns:1fr}}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.box .tbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.box h2{margin:0}
+.missing{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.missing li{border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:14px;white-space:nowrap}
+.missing li b{font-weight:500;color:var(--mute);margin-right:4px;font-variant-numeric:tabular-nums}
+
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{border-bottom:2px solid var(--ink);font-size:14px;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;white-space:nowrap}
+.p1{background:var(--ink);color:var(--paper)}.p2{background:var(--red);color:#fff}.p0{border:1px dashed var(--mute);color:var(--mute)}
+@media(min-width:641px){.note{min-width:15em;width:26%}}
+.note{white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;font-size:14.5px}
+details summary{cursor:pointer;color:var(--mute);font-size:14px}
+details p{margin:6px 0 0;font-size:14.5px;line-height:1.75;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.nowrap{white-space:nowrap}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:36px;padding:0 12px;font-size:14px;border-width:1px;border-color:var(--line);border-radius:99px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.filters input{max-width:220px;min-height:38px}
+.filters select{max-width:130px;min-height:38px;padding:4px 10px}
+.status{padding:10px 14px;border-radius:6px;background:var(--paper);border:1px solid var(--line);font-size:15px;border-left:4px solid var(--red);margin-bottom:16px}
+.topbar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.extra{color:var(--red);font-size:13px}
+@media(max-width:640px){
+  table.stack{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
+  .stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em}
+  .stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--mute)}
+  .stack td:empty{display:none}
+}
+@media print{.theme,.actions,.filters,#gate{display:none!important}body{background:#fff}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+  <div class="theme" role="group" aria-label="화면 밝기"><button data-t="light">☀ 라이트</button><button data-t="dark">☾ 다크</button></div>
+  <div class="mute" style="font-size:14px">2026학년도 1학년 · 과학탐구실험1·2 · 관리자</div>
+  <h1>세특 학기 선택 결과</h1>
+  <p class="mute" style="margin:0;max-width:62ch">학생들이 고른 학기와 수정 의견을 구글 시트에서 불러와 한눈에 보여 줘요.</p>
+</header>
+
+<main class="band">
+  <form class="gate" id="gate" autocomplete="off">
+    <label for="pw">관리자 비밀번호</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button class="pri" id="gateBtn" type="submit">결과 보기</button>
+    <p class="err" id="gerr" role="alert"></p>
+  </form>
+
+  <div id="dash" hidden>
+    <div class="topbar">
+      <div class="mute" id="stamp" style="font-size:14px"></div>
+      <div class="actions">
+        <button class="sm" id="reload">↻ 새로 불러오기</button>
+        <button class="sm" id="dlCsv">엑셀용 파일 (.csv)</button>
+        <button class="sm" id="lock">잠그기</button>
+      </div>
+    </div>
+    <div id="warn"></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+    <div class="legend"><span><i style="background:var(--ink)"></i>1학기</span><span><i style="background:var(--red)"></i>2학기</span><span><i style="background:var(--line)"></i>미제출</span></div>
+
+    <div class="cols">
+      <section class="box">
+        <h2>반별 현황</h2>
+        <table>
+          <thead><tr><th>반</th><th class="num">인원</th><th class="num">1학기</th><th class="num">2학기</th><th class="num">미제출</th><th class="num">제출률</th></tr></thead>
+          <tbody id="byClass"></tbody>
+        </table>
+      </section>
+      <section class="box">
+        <div class="tbar"><h2>미제출 <span id="mcount" class="mute" style="font-weight:500"></span></h2><button class="sm" id="copyMissing">명단 복사</button></div>
+        <ul class="missing" id="missing"></ul>
+      </section>
+    </div>
+
+    <section>
+      <h2>학생별 제출 내역</h2>
+      <div class="filters">
+        <div class="chips" role="group" aria-label="보기" id="chips">
+          <button data-f="all" aria-pressed="true">전체</button>
+          <button data-f="1" aria-pressed="false">1학기</button>
+          <button data-f="2" aria-pressed="false">2학기</button>
+          <button data-f="0" aria-pressed="false">미제출</button>
+          <button data-f="note" aria-pressed="false">수정 의견 있음</button>
+        </div>
+        <select id="cls" aria-label="반"></select>
+        <input id="q" type="search" placeholder="이름·학번 찾기" aria-label="이름이나 학번으로 찾기">
+        <span class="mute" id="shown" style="font-size:14px"></span>
+      </div>
+      <table class="stack">
+        <thead><tr><th>학번</th><th>이름</th><th>선택</th><th>제출 시각</th><th>수정 의견</th><th>선택된 세특</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </section>
+  </div>
+</main>
+
+<script>
+{
+const KEY='seteuk_theme',root=document.documentElement;
+const set=t=>{root.dataset.theme=t;for(const b of document.querySelectorAll('.theme button'))b.setAttribute('aria-pressed',b.dataset.t===t)};
+let t='light';try{t=localStorage.getItem(KEY)||'light'}catch(e){}
+set(t);
+for(const b of document.querySelectorAll('.theme button'))b.addEventListener('click',()=>{set(b.dataset.t);try{localStorage.setItem(KEY,b.dataset.t)}catch(e){}});
+}
+</script>
+
+<script>
+{
+const SCRIPT_URL="https://script.google.com/macros/s/AKfycbwD8hrhLaBhcWIKn5T6Bv_YQIjccqgzR_B9Cn6vEHYpsiC9JWwLqe6cLkKM2gjZ3d0h/exec";
+const STUDENT_PAGE='./index.html';
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const te=new TextEncoder(),td=new TextDecoder();
+const cls=hb=>String(hb).slice(1,3).replace(/^0/,'');
+
+let PW='',ROSTER=null,DATA=[],ALL=[],filter='all';
+
+async function getRoster(sitePw){
+  /* 학생 페이지에 암호화돼 있는 명단을 사이트 비밀번호로 풀어서 미제출자를 찾는다 */
+  try{
+    const html=await (await fetch(STUDENT_PAGE,{cache:'no-store'})).text();
+    const m=html.match(/const ENC=(\{[\s\S]*?\});\n/);if(!m)return null;
+    const E=JSON.parse(m[1]);
+    const base=await crypto.subtle.importKey('raw',te.encode(sitePw),'PBKDF2',false,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(E.salt),iterations:E.iter1},base,{name:'AES-GCM',length:256},false,['decrypt']);
+    return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(E.roster.iv)},key,b64(E.roster.ct))));
+  }catch(e){return null}
+}
+
+async function load(){
+  const r=await fetch(SCRIPT_URL+'?action=admin&pw='+encodeURIComponent(PW)+'&t='+Date.now(),{cache:'no-store'});
+  const d=await r.json();
+  if(d&&d.ok&&!Array.isArray(d.rows))throw new Error('old');
+  if(!d||!d.ok)throw new Error(d&&d.error==='bad pw'?'pw':'fail');
+  if(d.site&&!ROSTER)ROSTER=await getRoster(d.site);
+  DATA=d.rows.map(x=>({...x,hb:String(x.hb).trim(),k:String(x.pick||'').startsWith('2')?'2':String(x.pick||'').startsWith('1')?'1':''}));
+  const byHb=new Map(DATA.map(x=>[x.hb,x]));
+  const seen=new Set();
+  ALL=(ROSTER||[]).map(s=>{seen.add(s.hb);const x=byHb.get(s.hb);return x?{...x,name:s.name||x.name}:{hb:s.hb,name:s.name,k:'0'}});
+  for(const x of DATA)if(!seen.has(x.hb))ALL.push({...x,extra:!!ROSTER});
+  ALL.sort((a,b)=>a.hb.localeCompare(b.hb));
+  $('stamp').textContent='불러온 시각 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+(d.updated?' · 마지막 제출 '+d.updated:'');
+  $('warn').innerHTML=ROSTER?'':`<div class="status">학생 명단을 불러오지 못해 미제출자는 표시되지 않아요. 제출한 학생만 보여요.</div>`;
+  render();
+}
+
+function render(){
+  const n=ALL.length,c1=ALL.filter(x=>x.k==='1').length,c2=ALL.filter(x=>x.k==='2').length,c0=ALL.filter(x=>x.k==='0').length,sub=c1+c2;
+  const cn=ALL.filter(x=>x.note&&x.note.trim()).length;
+  const pc=v=>n?Math.round(v/n*100):0;
+  $('kpis').innerHTML=[
+    ['','제출',`${sub}<small>/ ${n}명</small>`],
+    ['k1','1학기 선택',`${c1}<small>${sub?Math.round(c1/sub*100):0}%</small>`],
+    ['k2','2학기 선택',`${c2}<small>${sub?Math.round(c2/sub*100):0}%</small>`],
+    ['k0','미제출',ROSTER?`${c0}<small>명</small>`:'–'],
+    ['','수정 의견 있음',`${cn}<small>명</small>`]
+  ].map(([k,l,v])=>`<div class="kpi ${k}"><span>${l}</span><b>${v}</b></div>`).join('');
+  $('bar').innerHTML=`<i class="b1" style="width:${pc(c1)}%"></i><i class="b2" style="width:${pc(c2)}%"></i>`;
+
+  const groups=new Map();
+  for(const x of ALL){const c=cls(x.hb);if(!groups.has(c))groups.set(c,{n:0,a:0,b:0,z:0});const g=groups.get(c);g.n++;if(x.k==='1')g.a++;else if(x.k==='2')g.b++;else g.z++}
+  const keys=[...groups.keys()].sort((a,b)=>+a-+b);
+  $('byClass').innerHTML=keys.map(k=>{const g=groups.get(k);return `<tr><td>${esc(k)}반</td><td class="num">${g.n}</td><td class="num">${g.a}</td><td class="num">${g.b}</td><td class="num">${ROSTER?g.z:'–'}</td><td class="num">${ROSTER?Math.round((g.a+g.b)/g.n*100)+'%':'–'}</td></tr>`}).join('');
+  const sel=$('cls'),cur=sel.value;
+  sel.innerHTML='<option value="">모든 반</option>'+keys.map(k=>`<option value="${esc(k)}">${esc(k)}반</option>`).join('');
+  sel.value=keys.includes(cur)?cur:'';
+
+  const miss=ALL.filter(x=>x.k==='0');
+  $('mcount').textContent=ROSTER?`${miss.length}명`:'';
+  $('missing').innerHTML=!ROSTER?'<li class="mute" style="border:0">명단을 불러오지 못했어요.</li>':miss.length?miss.map(x=>`<li><b>${esc(x.hb)}</b>${esc(x.name)}</li>`).join(''):'<li style="border:0;color:var(--ok);font-weight:500">모두 제출했어요.</li>';
+  $('copyMissing').disabled=!miss.length;
+  renderTable();
+}
+
+function renderTable(){
+  const q=$('q').value.trim(),c=$('cls').value;
+  const rows=ALL.filter(x=>(filter==='all'||(filter==='note'?x.note&&x.note.trim():x.k===filter))&&(!c||cls(x.hb)===c)&&(!q||x.hb.includes(q)||String(x.name).includes(q)));
+  $('shown').textContent=`${rows.length}명`;
+  $('tbody').innerHTML=rows.map(x=>{
+    const pill=x.k==='1'?'<span class="pill p1">1학기</span>':x.k==='2'?'<span class="pill p2">2학기</span>':'<span class="pill p0">미제출</span>';
+    const times=x.n>1?` <span class="mute" style="font-size:13px">(${x.n}번 제출)</span>`:'';
+    return `<tr><td class="nowrap">${esc(x.hb)}${x.extra?'<div class="extra">명단에 없음</div>':''}</td><td class="nowrap">${esc(x.name)}</td><td>${pill}</td><td class="nowrap">${esc(x.at||'')}${x.k!=='0'?times:''}</td><td class="note">${esc(x.note||'')}</td><td>${x.text?`<details><summary>펼치기 (${[...x.text].length.toLocaleString()}자)</summary><p>${esc(x.text)}</p></details>`:''}</td></tr>`;
+  }).join('')||'<tr><td colspan="6" class="mute">해당하는 학생이 없어요.</td></tr>';
+}
+
+function csv(){
+  const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const lines=[['학번','이름','반','선택','제출 시각','제출 횟수','수정 의견','선택된 세특'].join(',')];
+  for(const x of ALL)lines.push([x.hb,x.name,cls(x.hb),x.k==='0'?'미제출':x.k+'학기',x.at||'',x.k==='0'?'':x.n||1,x.note||'',x.text||''].map(q).join(','));
+  const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  a.download=`세특학기선택_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.csv`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+$('gate').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const pw=$('pw').value;if(!pw)return;
+  $('gateBtn').disabled=true;$('gerr').textContent='불러오는 중…';
+  PW=pw;
+  try{
+    await load();
+    $('gerr').textContent='';$('gate').hidden=true;$('dash').hidden=false;
+  }catch(err){
+    PW='';
+    $('gerr').textContent=err.message==='pw'?'비밀번호가 맞지 않아요.':err.message==='old'?'구글 시트의 Apps Script에 관리자 기능이 아직 없어요. 새 코드를 붙여넣고 "새 버전"으로 배포해 주세요.':'불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.';
+  }
+  $('gateBtn').disabled=false;
+});
+$('reload').addEventListener('click',async()=>{
+  const b=$('reload');b.disabled=true;b.textContent='불러오는 중…';
+  try{await load()}catch(e){$('warn').innerHTML='<div class="status">새로 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</div>'}
+  b.disabled=false;b.textContent='↻ 새로 불러오기';
+});
+$('lock').addEventListener('click',()=>{PW='';ROSTER=null;DATA=[];ALL=[];$('tbody').innerHTML='';$('pw').value='';$('dash').hidden=true;$('gate').hidden=false;$('pw').focus()});
+$('dlCsv').addEventListener('click',csv);
+$('copyMissing').addEventListener('click',async()=>{
+  const txt=ALL.filter(x=>x.k==='0').map(x=>`${x.hb} ${x.name}`).join('\n');
+  try{await navigator.clipboard.writeText(txt);$('copyMissing').textContent='복사했어요'}catch(e){$('copyMissing').textContent='복사 실패'}
+  setTimeout(()=>$('copyMissing').textContent='명단 복사',1500);
+});
+for(const b of document.querySelectorAll('#chips button'))b.addEventListener('click',()=>{filter=b.dataset.f;for(const o of document.querySelectorAll('#chips button'))o.setAttribute('aria-pressed',o===b);renderTable()});
+$('q').addEventListener('input',renderTable);
+$('cls').addEventListener('change',renderTable);
+new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe($('tbody'),{childList:true});
+}
+</script>
+</body>
+</html>
