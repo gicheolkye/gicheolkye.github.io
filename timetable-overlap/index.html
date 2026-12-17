@@ -101,6 +101,7 @@ main{padding:24px 0 48px}
 .tt.vt td .e{display:block;padding:3px 0}.tt.vt td .e+.e{border-top:1px dashed var(--line)}
 .tt.vt td .e small{display:block;color:var(--mute);font-size:11px}
 .tt.vt td .e.bad{background:var(--bad);box-shadow:inset 3px 0 0 var(--badb);padding-left:5px}
+.tt.vt td .e.out{opacity:.55;text-decoration:line-through}.tt.vt td .e.out small{text-decoration:none}
 .tt.vt td .e.mv{box-shadow:inset 0 0 0 2px var(--g);padding-left:5px}
 @media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -179,6 +180,8 @@ aside{position:sticky;top:12px;display:grid;gap:18px}
 .free{margin-top:8px;padding:8px;border-radius:8px;background:var(--card);font-size:13px;display:grid;gap:4px}
 .free b{font-size:13px}.free .fl{color:var(--mute)}.free summary{cursor:pointer;min-height:32px;display:flex;align-items:center;color:var(--mute)}
 .chips{display:flex;flex-wrap:wrap;gap:4px}.chip{display:inline-flex;flex-direction:column;padding:3px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-weight:600;line-height:1.25}
+.chips button.chip{min-height:40px;font-size:13px;text-align:left;cursor:pointer;padding:3px 8px;border-radius:8px}
+.chips button.chip:hover{border-color:var(--g);background:var(--mist)}
 .chip small{font-weight:400;color:var(--mute);font-size:11px}
 .hint{font-size:13px;color:var(--mute);margin:-4px 0 10px}
 button.wide{width:100%;margin-bottom:12px}
@@ -205,7 +208,7 @@ button.wide{width:100%;margin-bottom:12px}
 .rep.port td.c{background:#dcf5e8}.rep.port td.x{background:#fde4e4}
 .rep .pe{display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.25}
 .rep .pe+.pe{border-top:1px dashed #c9cfcc;margin-top:6px;padding-top:6px}
-.rep .pe b{font-size:19px;color:#111}.rep .pe span{font-size:15px;color:#333}.rep .pe small{font-size:12.5px;color:#6b7470}
+.rep .pe b{font-size:19px;color:#111}.rep .pe.out b,.rep .pe.out span{color:#9aa19d;text-decoration:line-through}.rep .pe.out small{color:#0b7a48;font-weight:700}.rep .pe span{font-size:15px;color:#333}.rep .pe small{font-size:12.5px;color:#6b7470}
 .rep .pf{display:flex;gap:18px;align-items:center;font-size:13px;color:#555;padding:12px 4px 0}
 .rep .pf .sp{flex:1}.rep .pf i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px;border:1px solid #c9cfcc}
 .rep .pf .lc{background:#dcf5e8}.rep .pf .lx{background:#fde4e4}
@@ -280,7 +283,7 @@ function lockOf(d,g,r,p){
   const G=d.grades[g],row=G&&G.rows[r],c=row&&row.cells[p];
   if(!c||g==1)return null;
   const O=d.orig[g],oc=O&&O.rows[r]?(O.rows[r].cells[p]||''):c;
-  if(oc!==c)return null;
+  if(oc!==c){if(isSub(c,oc))return lockCell(d,g,row.label,p,oc);return null}
   return lockCell(d,g,row.label,p,c);
 }
 function lockCell(d,g,label,p,c){
@@ -326,6 +329,7 @@ function applyReco(){
   const G0=clone(d.orig),rows={};
   for(const[g,r,p,c]of R){const row=G0[g]&&G0[g].rows[r];if(!row){say('불러온 시간표가 추천안과 달라 적용할 수 없습니다.');return}(rows[g+'-'+r]||=[g,r,[]])[2].push(p);row.cells[p]=c}
   for(const k in rows){const[g,r]=rows[k],a=[...d.orig[g].rows[r].cells].sort().join('|'),b=[...G0[g].rows[r].cells].sort().join('|');if(a!==b){say('불러온 시간표가 추천안과 달라 적용할 수 없습니다.');return}}
+  for(const g in d.grades)d.grades[g].rows.forEach((row,r)=>row.cells.forEach((c,p)=>{const o=d.orig[g].rows[r]?(d.orig[g].rows[r].cells[p]||''):'';if(isSub(c,o)&&G0[g]&&G0[g].rows[r]&&G0[g].rows[r].cells[p]===o)G0[g].rows[r].cells[p]=c}));
   const b0=score(analyze(d)).b;push();d.grades=G0;
   for(const k in rows){const[g,r,ps]=rows[k],row=G0[g].rows[r];ps.sort((x,y)=>x-y);
     st.log.push(`[추천] ${d.name} ${g}학년 ${row.label}: `+ps.map(p=>`${p+1}교시 ${subj(row.cells[p])}`).join(', '))}
@@ -365,7 +369,7 @@ function render(){
         if(q){const hit=teachers(c).some(t=>t.includes(q));cls.push(hit?'hit':'dim')}
         const tt=teachers(c).join(', '),lk=lockOf(d,g,r,p);if(lk)cls.push('lk');
         const tip=[c,lk?lk+' · 옮길 수 없음':'',...(a?a.m:[])].filter(Boolean).join('\n');
-        h+=`<td draggable="${lk?'false':'true'}" data-g="${g}" data-r="${r}" data-p="${p}" class="${cls.join(' ')}" title="${esc(tip)}">${esc(subj(c))}${tt?`<b>${esc(tt)}</b>`:''}${lk?'<i>이동</i>':''}</td>`}
+        h+=`<td draggable="${lk?'false':'true'}" data-g="${g}" data-r="${r}" data-p="${p}" class="${cls.join(' ')}" title="${esc(tip)}">${esc(subj(c))}${tt?`<b>${esc(tt)}</b>`:''}${lk?'<i>이동</i>':''}${isSub(c,O&&O.rows[r]?(O.rows[r].cells[p]||''):'')?'<i>보강</i>':''}</td>`}
       h+=`</tr>`});
     h+=`</tbody></table></div></section>`;}
   $('grids').innerHTML=h;
@@ -432,10 +436,20 @@ function freeAt(d,s,e,ex){
   const I=tInfo(),out=[];for(const[t,a]of I)if(!busy.has(t)&&!ex.includes(t))out.push({t,a,n:load.get(t)||0});
   return out.sort((x,y)=>x.n-y.n||x.t.localeCompare(y.t,'ko'));
 }
+function isSub(c,o){return!!(c&&o&&c!==o&&subj(c)===subj(o))}
+function subAt(d,g,r,p){const G=d.grades[g],O=d.orig[g];const c=G&&G.rows[r]?(G.rows[r].cells[p]||''):'',o=O&&O.rows[r]?(O.rows[r].cells[p]||''):'';return isSub(c,o)?{from:teachers(o).filter(t=>!teachers(c).includes(t)),to:teachers(c).filter(t=>!teachers(o).includes(t))}:null}
+function applySub(g,r,p,from,to){
+  const d=day(),G=d.grades[g],row=G&&G.rows[r];if(!row)return;const c=row.cells[p]||'';if(!c)return;
+  const ts=teachers(c);let nts=ts.map(x=>x===from?to:x);if(!ts.includes(from))nts=[to];
+  const nc=subj(c)+'('+[...new Set(nts)].join(', ')+')';if(nc===c)return;
+  const b0=score(analyze(d)).b;push();row.cells[p]=nc;
+  st.log.push(`[보강] ${d.name} ${g}학년 ${row.label} ${p+1}교시 ${subj(c)}: ${from||ts.join(', ')} → ${to}`);
+  freeKey=null;sug=null;sel=null;save();render();say(`${to} 선생님으로 바꿨습니다. 겹침 ${b0}건 → ${score(window._A).b}건. 되돌리기로 취소할 수 있습니다.`);
+}
 function freeList(d,y,ex){
   const A=areaOf(subj(y.c)),F=freeAt(d,y.s,y.e,ex),same=F.filter(f=>f.a===A),oth=F.filter(f=>f.a!==A);
-  const chip=f=>`<span class="chip">${esc(f.t)}<small>${f.a===A?'':esc(f.a)+' · '}${f.n?'이날 '+f.n+'시간':'이날 수업 없음'}</small></span>`;
-  return`<div class="free"><b>${esc(desc(y))} ${esc(subj(y.c))}</b><span class="fl">같은 교과(${esc(A)})</span><div class="chips">${same.map(chip).join('')||'<span class="none">없음</span>'}</div>`+
+  const chip=f=>`<button class="chip" data-sub="${y.g},${y.r},${y.p}" data-from="${esc(ex[0]||'')}" data-to="${esc(f.t)}" title="${esc(f.t)} 선생님으로 바꾸기">${esc(f.t)}<small>${f.a===A?'':esc(f.a)+' · '}${f.n?'이날 '+f.n+'시간':'이날 수업 없음'}</small></button>`;
+  return`<div class="free"><b>${esc(desc(y))} ${esc(subj(y.c))}</b><span class="fl">이름을 누르면 그 선생님으로 바뀝니다 · 같은 교과(${esc(A)})</span><div class="chips">${same.map(chip).join('')||'<span class="none">없음</span>'}</div>`+
     (oth.length?`<details><summary>다른 교과 ${oth.length}명</summary><div class="chips">${oth.map(chip).join('')}</div></details>`:'')+`</div>`;
 }
 let freeKey=null;
@@ -445,7 +459,7 @@ function sugHtml(d,x,i){
 }
 function selFree(d){
   if(!sel)return'';const G=d.grades[sel.g];if(!G)return'';const P=G.periods[sel.p],row=G.rows[sel.r],c=row&&row.cells[sel.p]||'';if(!P||P.s==null)return'';
-  return`<div class="panel"><h3>선택한 칸의 빈 교사</h3>`+freeList(d,{g:sel.g,lab:row.label,p:sel.p,s:P.s,e:P.e,c},teachers(c))+`<p class="hint">불러온 시간표에 그 시각 수업이 없는 교사입니다. 출장·업무 일정은 반영되지 않습니다.</p></div>`;
+  return`<div class="panel"><h3>선택한 칸의 빈 교사</h3>`+freeList(d,{g:sel.g,r:sel.r,lab:row.label,p:sel.p,s:P.s,e:P.e,c},teachers(c))+`<p class="hint">불러온 시간표에 그 시각 수업이 없는 교사입니다. 출장·업무 일정은 반영되지 않습니다.</p></div>`;
 }
 function sugCore(d,x,i){
   const ma=movable(d,x.a.g,x.a.r,x.a.p),mb=movable(d,x.b.g,x.b.r,x.b.p);
@@ -679,26 +693,28 @@ function collect(){
     for(const g of [1,2,3]){const G=d.grades[g];if(!G)continue;const O=d.orig[g];
       G.rows.forEach((row,r)=>{const ck=g+'|'+row.label;if(!C.has(ck))C.set(ck,{g,lab:row.label,d:{}});const cc=C.get(ck);
         G.periods.forEach((P,p)=>{const c=row.cells[p]||'';const o=O&&O.rows[r]?(O.rows[r].cells[p]||''):c;const a=A.cells[g+'-'+r+'-'+p];
-          const e={g,lab:row.label,p,c,s:P.s,e:P.e,mv:c!==o,o,bad:!!(a&&a.l===2)};
+          const sb=isSub(c,o),e={g,lab:row.label,p,c,s:P.s,e:P.e,mv:c!==o,o,sub:sb,from:sb?teachers(o).filter(t=>!teachers(c).includes(t)):[],bad:!!(a&&a.l===2)};
           ((cc.d[di]||={})[p]=e);
-          for(const t of teachers(c)){if(!T.has(t))T.set(t,{});const td=T.get(t);((td[di]||={})[p]||=[]).push(e)}})})}});
+          const put=(t,x)=>{if(!T.has(t))T.set(t,{});const td=T.get(t);((td[di]||={})[p]||=[]).push(x)};
+          for(const t of teachers(c))put(t,sb&&!teachers(o).includes(t)?{...e,subIn:1}:e);
+          if(sb)for(const t of e.from)put(t,{...e,out:1,to:teachers(c).filter(x=>!teachers(o).includes(x))})})})}});
   return{T,C};
 }
 const gname=e=>`${e.g}학년 ${e.lab}`;
 const tm=e=>e.s==null?'':`${toS(e.s)}~${toS(e.e)}`;
 function teacherGrid(t,td,ds){
   let mp=0;for(const di in td)for(const p in td[di])mp=Math.max(mp,+p+1);
-  const hrs=ds.map((_,di)=>Object.values(td[di]||{}).reduce((n,a)=>n+a.length,0));
+  const hrs=ds.map((_,di)=>Object.values(td[di]||{}).reduce((n,a)=>n+a.filter(e=>!e.out).length,0));
   let h=`<div class="scroll"><table class="tt vt"><thead><tr><th>교시</th>${ds.map((d,di)=>`<th>${esc(d.name)}<div class="tm">${hrs[di]}시간</div></th>`).join('')}</tr></thead><tbody>`;
   for(let p=0;p<mp;p++){h+=`<tr><th>${p+1}</th>`+ds.map((_,di)=>{const L=(td[di]||{})[p]||[];
-    return`<td>${L.map(e=>`<span class="e ${e.bad?'bad':e.mv?'mv':''}">${esc(gname(e))} ${esc(subj(e.c))}<small>${tm(e)}${e.mv?' · 옮김':''}${e.bad?' · 겹침':''}</small></span>`).join('')}</td>`}).join('')+`</tr>`}
+    return`<td>${L.map(e=>e.out?`<span class="e out">${esc(gname(e))} ${esc(subj(e.c))}<small>${tm(e)} · ${esc(e.to.join(', '))} 선생님이 보강</small></span>`:`<span class="e ${e.bad?'bad':e.mv?'mv':''}">${esc(gname(e))} ${esc(subj(e.c))}<small>${tm(e)}${e.subIn?' · 보강 (원래 '+esc(e.from.join(', '))+')':e.mv?' · 옮김':''}${e.bad?' · 겹침':''}</small></span>`).join('')}</td>`}).join('')+`</tr>`}
   return h+`</tbody></table></div>`;
 }
 function classGrid(cc,ds){
   let mp=0;for(const di in cc.d)for(const p in cc.d[di])if(cc.d[di][p].c)mp=Math.max(mp,+p+1);
   let h=`<div class="scroll"><table class="tt vt"><thead><tr><th>교시</th>${ds.map(d=>`<th>${esc(d.name)}</th>`).join('')}</tr></thead><tbody>`;
   for(let p=0;p<mp;p++){h+=`<tr><th>${p+1}</th>`+ds.map((_,di)=>{const e=(cc.d[di]||{})[p];if(!e||!e.c)return'<td></td>';
-    return`<td><span class="e ${e.bad?'bad':e.mv?'mv':''}">${esc(subj(e.c))} <b>${esc(teachers(e.c).join(', '))}</b><small>${tm(e)}${e.mv?' · 원래 '+esc(subj(e.o)||'빈칸'):''}</small></span></td>`}).join('')+`</tr>`}
+    return`<td><span class="e ${e.bad?'bad':e.mv?'mv':''}">${esc(subj(e.c))} <b>${esc(teachers(e.c).join(', '))}</b><small>${tm(e)}${e.sub?' · 보강 (원래 '+esc(e.from.join(', '))+')':e.mv?' · 원래 '+esc(subj(e.o)||'빈칸'):''}</small></span></td>`}).join('')+`</tr>`}
   return h+`</tbody></table></div>`;
 }
 const VLEG=`<div class="legend"><span><i style="background:var(--bad);box-shadow:inset 3px 0 0 var(--badb)"></i>겹침</span><span><i style="box-shadow:inset 0 0 0 2px var(--g)"></i>옮긴 수업</span><span>지금 화면에 적용된 시간표 기준입니다. 날짜 탭마다 추천안을 적용했는지 확인하세요.</span></div>`;
@@ -727,11 +743,11 @@ async function viewXlsx(kind){
   const sn=n=>{let s=String(n).replace(/[\[\]:*?\/\\]/g,' ').slice(0,28),k=s,i=2;while(used.has(k))k=s+' '+i++;used.add(k);return k};
   const head=['교시',...ds.map(d=>d.name)];
   if(kind==='t'){for(const n of [...T.keys()].sort((a,b)=>a.localeCompare(b,'ko'))){const td=T.get(n);let mp=0;for(const di in td)for(const p in td[di])mp=Math.max(mp,+p+1);
-      const aoa=[[n+' 선생님 시간표'],head];for(let p=0;p<mp;p++)aoa.push([p+1+'교시',...ds.map((_,di)=>((td[di]||{})[p]||[]).map(e=>`${gname(e)} ${subj(e.c)} (${tm(e)})`).join('\n'))]);
-      aoa.push(['시수',...ds.map((_,di)=>Object.values(td[di]||{}).reduce((x,a)=>x+a.length,0))]);
+      const aoa=[[n+' 선생님 시간표'],head];for(let p=0;p<mp;p++)aoa.push([p+1+'교시',...ds.map((_,di)=>((td[di]||{})[p]||[]).map(e=>e.out?`[빠짐] ${gname(e)} ${subj(e.c)} → ${e.to.join(', ')} 보강`:`${gname(e)} ${subj(e.c)} (${tm(e)})${e.subIn?' 보강':''}`).join('\n'))]);
+      aoa.push(['시수',...ds.map((_,di)=>Object.values(td[di]||{}).reduce((x,a)=>x+a.filter(e=>!e.out).length,0))]);
       const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:8},...ds.map(()=>({wch:30}))];X.utils.book_append_sheet(wb,ws,sn(n))}}
   else{for(const cc of C.values()){let mp=0;for(const di in cc.d)for(const p in cc.d[di])if(cc.d[di][p].c)mp=Math.max(mp,+p+1);
-      const aoa=[[gname(cc)+' 시간표'],head];for(let p=0;p<mp;p++)aoa.push([p+1+'교시',...ds.map((_,di)=>{const e=(cc.d[di]||{})[p];return e&&e.c?`${e.c} (${tm(e)})`:''})]);
+      const aoa=[[gname(cc)+' 시간표'],head];for(let p=0;p<mp;p++)aoa.push([p+1+'교시',...ds.map((_,di)=>{const e=(cc.d[di]||{})[p];return e&&e.c?`${e.c} (${tm(e)})${e.sub?' 보강, 원래 '+e.from.join(', '):''}`:''})]);
       const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:8},...ds.map(()=>({wch:30}))];X.utils.book_append_sheet(wb,ws,sn(gname(cc)))}}
   await saveFile(kind==='t'?'교사별_시간표.xlsx':'학년반별_시간표.xlsx',new Blob([X.write(wb,{bookType:'xlsx',type:'array'})]));
 }
@@ -739,7 +755,7 @@ function repGrid(name,kind,rows,ds,n){
   const rh=Math.min(160,Math.floor(900/Math.max(1,n||7))),now=new Date();
   return`<div class="blk pg"><div class="ph"><div><span class="pk">${kind}</span><h2>${esc(name)}</h2></div><span class="pd">${esc(ds[0].name)} ~ ${esc(ds[ds.length-1].name)}</span></div>`+
     `<table style="--rh:${rh}px"><colgroup><col style="width:64px">${ds.map(()=>'<col>').join('')}</colgroup><thead><tr><th>교시</th>${ds.map(d=>`<th>${esc(d.name)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`+
-    `<div class="pf"><span><i class="lc"></i>옮긴 수업</span><span><i class="lx"></i>교사 겹침</span><span class="sp"></span><span>${now.getFullYear()}.${now.getMonth()+1}.${now.getDate()}. 작성</span></div></div>`;
+    `<div class="pf"><span><i class="lc"></i>옮긴 수업</span><span><i class="lx"></i>교사 겹침</span><span><s style="color:#9aa19d">회색 취소선</s> 다른 선생님이 보강</span><span class="sp"></span><span>${now.getFullYear()}.${now.getMonth()+1}.${now.getDate()}. 작성</span></div></div>`;
 }
 const pcell=(main,sub,time,cls)=>`<div class="pe ${cls}"><b>${esc(main)}</b>${sub?`<span>${esc(sub)}</span>`:''}${time?`<small>${esc(time)}</small>`:''}</div>`;
 async function viewPdf(kind){
@@ -747,11 +763,11 @@ async function viewPdf(kind){
   const{T,C}=collect();let html='';
   if(kind==='t')for(const n of [...T.keys()].sort((a,b)=>a.localeCompare(b,'ko'))){const td=T.get(n);let mp=0;for(const di in td)for(const p in td[di])mp=Math.max(mp,+p+1);let r='';
       for(let p=0;p<mp;p++)r+=`<tr><th>${p+1}</th>`+ds.map((_,di)=>{const L=(td[di]||{})[p]||[];
-        return`<td class="${L.some(e=>e.bad)?'x':L.some(e=>e.mv)?'c':L.length?'':'e'}">${L.map(e=>pcell(subj(e.c),gname(e),tm(e),'')).join('')}</td>`}).join('')+`</tr>`;
+        return`<td class="${L.some(e=>e.bad)?'x':L.some(e=>e.mv&&!e.out)?'c':L.length?'':'e'}">${L.map(e=>e.out?pcell(subj(e.c),gname(e),e.to.join(', ')+' 선생님 보강','out'):pcell(subj(e.c),gname(e)+(e.subIn?' · 보강':''),tm(e),'')).join('')}</td>`}).join('')+`</tr>`;
       html+=repGrid(n+' 선생님','교사별 시간표',r,ds,mp)}
   else for(const cc of C.values()){let mp=0;for(const di in cc.d)for(const p in cc.d[di])if(cc.d[di][p].c)mp=Math.max(mp,+p+1);let r='';
       for(let p=0;p<mp;p++)r+=`<tr><th>${p+1}</th>`+ds.map((_,di)=>{const e=(cc.d[di]||{})[p];
-        return e&&e.c?`<td class="${e.bad?'x':e.mv?'c':''}">${pcell(subj(e.c),teachers(e.c).join(', ')+' 선생님',tm(e),'')}</td>`:'<td class="e"></td>'}).join('')+`</tr>`;
+        return e&&e.c?`<td class="${e.bad?'x':e.mv?'c':''}">${pcell(subj(e.c),teachers(e.c).join(', ')+' 선생님'+(e.sub?' (보강)':''),tm(e)+(e.sub?' · 원래 '+e.from.join(', '):''),'')}</td>`:'<td class="e"></td>'}).join('')+`</tr>`;
       html+=repGrid(gname(cc),'학년반별 시간표',r,ds,mp)}
   await pdfFrom(html,kind==='t'?'교사별_시간표.pdf':'학년반별_시간표.pdf',true);
 }
@@ -802,6 +818,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.tab!=null){st.cur=+t.dataset.tab;sel=null;save();render();return}
   if(t.id==='addday'){const box=document.createElement('span');box.innerHTML=`<input id="nd" placeholder="예: 12/29" style="width:9em;min-height:44px;border-radius:10px;border:0;padding:0 10px;color:#04140c"> <button id="ndok">추가</button>`;t.replaceWith(box);$('nd').focus();return}
   if(t.id==='ndok'){addDay($('nd').value);return}
+  if(t.dataset.sub){const[g,r,p]=t.dataset.sub.split(',').map(Number);applySub(g,r,p,t.dataset.from,t.dataset.to);return}
   if(t.dataset.free!=null){const k=ikey(window._A.list[+t.dataset.free]);freeKey=freeKey===k?null:k;render();return}
   if(t.dataset.sug!=null){sug=ikey(window._A.list[+t.dataset.sug]);render();return}
   if(t.dataset.ap){const[g,r,p1,p2]=t.dataset.ap.split(',').map(Number);swap(g,r,p1,p2);return}
