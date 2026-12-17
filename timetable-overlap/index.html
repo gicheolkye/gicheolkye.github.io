@@ -163,6 +163,10 @@ aside{position:sticky;top:12px;display:grid;gap:18px}
 .cf button.sm small{display:block;font-size:12px;color:var(--mute)}
 .cands{display:grid;gap:4px}
 .reco{background:var(--mist);border-radius:12px;padding:12px;margin-bottom:12px;display:grid;gap:4px;font-size:14px}.reco b{font-size:16px}.reco .sm2{min-height:34px;font-size:13px;justify-self:start;margin-top:4px}.reco .wide{margin:6px 0 0}
+.free{margin-top:8px;padding:8px;border-radius:8px;background:var(--card);font-size:13px;display:grid;gap:4px}
+.free b{font-size:13px}.free .fl{color:var(--mute)}.free summary{cursor:pointer;min-height:32px;display:flex;align-items:center;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{display:inline-flex;flex-direction:column;padding:3px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-weight:600;line-height:1.25}
+.chip small{font-weight:400;color:var(--mute);font-size:11px}
 .hint{font-size:13px;color:var(--mute);margin:-4px 0 10px}
 button.wide{width:100%;margin-bottom:12px}
 .exp{display:grid;grid-template-columns:1fr 1fr;gap:8px}.exp button{font-size:14px;min-height:42px}
@@ -332,7 +336,7 @@ function render(){
     h+=`</tbody></table></div></section>`;}
   $('grids').innerHTML=h;
 
-  $('side').innerHTML=`<div class="panel"><h3>${esc(d.name)} 겹침 목록</h3><p class="hint">1학년 수업과 이동수업 강좌목록에 없는 수업은 원적반 고정수업이라 교시를 바꿀 수 있습니다.</p>${recoHtml(d,A)}${twinHtml(d)}${A.list.some(x=>x.l)?'<button id="auto" class="wide">지금 상태에서 자동 조정</button>':''}`+(A.list.length?`<ul class="cf">`+A.list.map((x,i)=>
+  $('side').innerHTML=selFree(d)+`<div class="panel"><h3>${esc(d.name)} 겹침 목록</h3><p class="hint">1학년 수업과 이동수업 강좌목록에 없는 수업은 원적반 고정수업이라 교시를 바꿀 수 있습니다.</p>${recoHtml(d,A)}${twinHtml(d)}${A.list.some(x=>x.l)?'<button id="auto" class="wide">지금 상태에서 자동 조정</button>':''}`+(A.list.length?`<ul class="cf">`+A.list.map((x,i)=>
     `<li data-cf="${i}" class="${x.dup?'d':x.l===1?'w':''}"><b>${esc(x.t)}</b> · ${x.dup?'같은 이동수업이 두 줄에 표시됨 (겹침 아님)':x.l===2?x.ov+'분 겹침':'사이 '+(-x.ov)+'분'}<span class="t">${esc(desc(x.a))} ${esc(subj(x.a.c))}</span><span class="t">${esc(desc(x.b))} ${esc(subj(x.b.c))}</span>${x.dup?'':sugHtml(d,x,i)}</li>`).join('')+`</ul>`:`<p class="none">겹치는 교사가 없습니다.</p>`)+`</div>`+
     `<div class="panel"><h3>변경 내역</h3>`+(st.log.length?`<ul class="log">`+st.log.map(x=>`<li>${esc(x)}</li>`).join('')+`</ul>`:`<p class="none">아직 옮긴 수업이 없습니다.</p>`)+
     `<div class="btns"><button id="cplog">변경 내역 복사</button><button id="cptt">이 날짜 시간표 복사</button><button id="reset">${confirmKey==='reset'?'정말 처음으로?':'이 날짜 처음 상태로'}</button><button id="delday">${confirmKey==='day'?'정말 삭제?':'이 날짜 탭 삭제'}</button></div></div>`;
@@ -378,7 +382,38 @@ function recoHtml(d,A){
 }
 const ikey=x=>x.t+'|'+x.a.g+'-'+x.a.r+'-'+x.a.p+'|'+x.b.g+'-'+x.b.r+'-'+x.b.p;
 const fx=x=>movable(day(),x.g,x.r,x.p)?'고정':'이동';
+/* 빈 교사 찾기: 그 시간에 수업이 없는 교사 (불러온 모든 날짜에 나오는 교사 기준) */
+const AREAS=[['영어',/영어/],['제2외국어',/일본어|중국어|한문/],['수학',/수학|미적분|확률|기하|통계/],['정보·기술',/정보|인공지능|로봇|공학|지식/],['사회',/사회|한국사|역사|지리|윤리|정치|경제|동아시아|세계/],['국어',/국어|화법|작문|독서|언어|매체|문학/],['과학',/과학|물리|화학|생명|지구|물질|역학|세포|환경|실험/],['체육',/체육|스포츠/],['예술',/음악|미술/],['진로',/진로/]];
+const areaOf=s=>{for(const[a,re]of AREAS)if(re.test(s))return a;return'기타'};
+function tInfo(){
+  const m=new Map();
+  for(const d of st.days)for(const k of ['orig','grades'])for(const g in d[k])for(const row of d[k][g].rows)for(const c of row.cells){if(!c)continue;
+    const a=areaOf(subj(c));for(const t of teachers(c)){let o=m.get(t);if(!o)m.set(t,o={});o[a]=(o[a]||0)+1}}
+  const out=new Map();for(const[t,o]of m)out.set(t,Object.keys(o).sort((x,y)=>o[y]-o[x])[0]);return out;
+}
+function freeAt(d,s,e,ex){
+  const busy=new Set(),load=new Map();
+  for(const g in d.grades){const G=d.grades[g];G.rows.forEach(row=>row.cells.forEach((c,p)=>{const P=G.periods[p];if(!c||!P||P.s==null)return;
+    for(const t of teachers(c)){load.set(t,(load.get(t)||0)+1);if(P.s<e&&s<P.e)busy.add(t)}}))}
+  const I=tInfo(),out=[];for(const[t,a]of I)if(!busy.has(t)&&!ex.includes(t))out.push({t,a,n:load.get(t)||0});
+  return out.sort((x,y)=>x.n-y.n||x.t.localeCompare(y.t,'ko'));
+}
+function freeList(d,y,ex){
+  const A=areaOf(subj(y.c)),F=freeAt(d,y.s,y.e,ex),same=F.filter(f=>f.a===A),oth=F.filter(f=>f.a!==A);
+  const chip=f=>`<span class="chip">${esc(f.t)}<small>${f.a===A?'':esc(f.a)+' · '}${f.n?'이날 '+f.n+'시간':'이날 수업 없음'}</small></span>`;
+  return`<div class="free"><b>${esc(desc(y))} ${esc(subj(y.c))}</b><span class="fl">같은 교과(${esc(A)})</span><div class="chips">${same.map(chip).join('')||'<span class="none">없음</span>'}</div>`+
+    (oth.length?`<details><summary>다른 교과 ${oth.length}명</summary><div class="chips">${oth.map(chip).join('')}</div></details>`:'')+`</div>`;
+}
+let freeKey=null;
 function sugHtml(d,x,i){
+  const k=ikey(x);
+  return sugCore(d,x,i)+(freeKey===k?`<button class="sm" data-free="${i}">빈 교사 목록 닫기</button>`+freeList(d,x.a,[x.t])+freeList(d,x.b,[x.t]):`<button class="sm" data-free="${i}">이 시간에 들어갈 수 있는 교사 보기</button>`);
+}
+function selFree(d){
+  if(!sel)return'';const G=d.grades[sel.g];if(!G)return'';const P=G.periods[sel.p],row=G.rows[sel.r],c=row&&row.cells[sel.p]||'';if(!P||P.s==null)return'';
+  return`<div class="panel"><h3>선택한 칸의 빈 교사</h3>`+freeList(d,{g:sel.g,lab:row.label,p:sel.p,s:P.s,e:P.e,c},teachers(c))+`<p class="hint">불러온 시간표에 그 시각 수업이 없는 교사입니다. 출장·업무 일정은 반영되지 않습니다.</p></div>`;
+}
+function sugCore(d,x,i){
   const ma=movable(d,x.a.g,x.a.r,x.a.p),mb=movable(d,x.b.g,x.b.r,x.b.p);
   let h=`<span class="t tag">${fx(x.a)}수업 ↔ ${fx(x.b)}수업</span>`;
   if(!ma&&!mb)return h+`<span class="t note">둘 다 이동수업이라 교시를 바꿀 수 없습니다. 보강·대강을 검토하세요.</span>`;
@@ -587,8 +622,8 @@ function reportHtml(ds){
   sum.map(s=>`<tr><td>${esc(s.d.name)}</td><td>${s.b}건</td><td><b>${s.a.length}건</b></td><td>${s.ch.length}칸</td><td>${esc([...new Set(s.a.map(x=>x.t))].join(', ')||'없음')}</td></tr>`).join('')+`</tbody></table></div>`;
   for(const s of sum){const d=s.d;
     h+=`<div class="blk brk"><h2>${esc(d.name)}</h2><p><span class="big">겹침 ${s.b}건 → ${s.a.length}건</span> · ${new Set(s.ch.map(c=>c.g+'-'+c.r)).size}개 반 ${s.ch.length}칸 변경</p>`;
-    h+=s.a.length?`<h3>남은 겹침</h3><table><thead><tr><th>교사</th><th>수업 1</th><th>수업 2</th><th>겹친 시간</th><th>조치</th></tr></thead><tbody>`+s.a.map(x=>{const both=!movable(d,x.a.g,x.a.r,x.a.p)&&!movable(d,x.b.g,x.b.r,x.b.p);
-      return`<tr><td>${esc(x.t)}</td><td>${esc(desc(x.a))} ${esc(subj(x.a.c))}</td><td>${esc(desc(x.b))} ${esc(subj(x.b.c))}</td><td>${x.ov}분</td><td>${both?'이동수업끼리 겹침 · 보강·대강 필요':'고정수업 포함 · 추가 조정 또는 보강 검토'}</td></tr>`}).join('')+`</tbody></table>`:`<p>남은 겹침이 없습니다.</p>`;
+    h+=s.a.length?`<h3>남은 겹침</h3><table><thead><tr><th>교사</th><th>수업 1</th><th>수업 2</th><th>겹친 시간</th><th>조치</th><th>들어갈 수 있는 같은 교과 교사 (수업 1 / 수업 2)</th></tr></thead><tbody>`+s.a.map(x=>{const both=!movable(d,x.a.g,x.a.r,x.a.p)&&!movable(d,x.b.g,x.b.r,x.b.p);
+      return`<tr><td>${esc(x.t)}</td><td>${esc(desc(x.a))} ${esc(subj(x.a.c))}</td><td>${esc(desc(x.b))} ${esc(subj(x.b.c))}</td><td>${x.ov}분</td><td>${both?'이동수업끼리 겹침 · 보강·대강 필요':'고정수업 포함 · 추가 조정 또는 보강 검토'}</td><td>${[x.a,x.b].map(y=>{const A=areaOf(subj(y.c));return esc(freeAt(d,y.s,y.e,[x.t]).filter(f=>f.a===A).map(f=>f.t).join(', ')||'없음')}).join(' / ')}</td></tr>`}).join('')+`</tbody></table>`:`<p>남은 겹침이 없습니다.</p>`;
     h+=`</div>`;
     for(let i=0;i<s.ch.length;i+=22){const part=s.ch.slice(i,i+22);
       h+=`<div class="blk"><h3>${esc(d.name)} 변경 목록${s.ch.length>22?' ('+(i/22+1)+')':''}</h3><table><thead><tr><th>학년</th><th>반</th><th>교시</th><th>시간</th><th>원래 수업</th><th>변경 수업</th></tr></thead><tbody>`+
@@ -634,6 +669,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.tab!=null){st.cur=+t.dataset.tab;sel=null;save();render();return}
   if(t.id==='addday'){const box=document.createElement('span');box.innerHTML=`<input id="nd" placeholder="예: 12/29" style="width:9em;min-height:44px;border-radius:10px;border:0;padding:0 10px;color:#04140c"> <button id="ndok">추가</button>`;t.replaceWith(box);$('nd').focus();return}
   if(t.id==='ndok'){addDay($('nd').value);return}
+  if(t.dataset.free!=null){const k=ikey(window._A.list[+t.dataset.free]);freeKey=freeKey===k?null:k;render();return}
   if(t.dataset.sug!=null){sug=ikey(window._A.list[+t.dataset.sug]);render();return}
   if(t.dataset.ap){const[g,r,p1,p2]=t.dataset.ap.split(',').map(Number);swap(g,r,p1,p2);return}
   if(t.id==='auto'){autoFix();return}
