@@ -771,7 +771,38 @@ async function viewPdf(kind){
       html+=repGrid(gname(cc),'학년반별 시간표',r,ds,mp)}
   await pdfFrom(html,kind==='t'?'교사별_시간표.pdf':'학년반별_시간표.pdf',true);
 }
+/* 글자로 된 PDF: 브라우저 인쇄 창의 'PDF로 저장'을 쓰면 글자가 그대로 남아 이름 검색과 복사가 된다 */
+function printDoc(html,port,title){
+  const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
+  const fonts=[...document.querySelectorAll('link[rel="stylesheet"]')].map(l=>`<link rel="stylesheet" href="${esc(l.href)}">`).join('');
+  return`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title>${fonts}<style>${css}
+@page{size:A4 ${port?'portrait':'landscape'};margin:${port?12:10}mm}
+html,body{margin:0;padding:0;background:#fff!important}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rep{position:static!important;left:auto!important;${port?'':'zoom:0.93'}}
+.rep.port .blk{break-after:page;page-break-after:always}
+.rep.port .blk:last-child{break-after:auto;page-break-after:auto}
+.rep .brk{break-before:page;page-break-before:always}
+.rep .brk:first-child{break-before:auto}
+.rep tr,.rep .pe{break-inside:avoid;page-break-inside:avoid}
+</style></head><body><div class="rep${port?' port':''}">${html}</div></body></html>`;
+}
+async function printPdf(html,name,port){
+  const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');
+  f.style.cssText='position:fixed;left:-20000px;top:0;width:1200px;height:900px;border:0;visibility:hidden';
+  document.body.appendChild(f);
+  const w=f.contentWindow,doc=w.document;doc.open();doc.write(printDoc(html,port,name.replace(/\.pdf$/,'')));doc.close();
+  await new Promise(r=>{if(doc.readyState==='complete')r();else w.addEventListener('load',r,{once:true});setTimeout(r,3000)});
+  try{await Promise.race([doc.fonts.ready,new Promise(r=>setTimeout(r,3000))])}catch(e){}
+  /* 세로 인쇄는 한 사람(한 반)이 한 쪽에 다 들어가도록 쪽마다 크기를 맞춘다: A4 세로 인쇄 영역 186mm x 273mm */
+  if(port)for(const el of doc.querySelectorAll('.blk')){const r=el.getBoundingClientRect();el.style.zoom=Math.min(703/r.width,1020/r.height).toFixed(3)}
+  say('인쇄 창이 열리면 대상을 "PDF로 저장"으로 고르세요. 글자로 저장되어 이름 검색이 됩니다.');
+  const prev=document.title;document.title=name.replace(/\.pdf$/,'');
+  try{w.focus();w.print()}catch(e){say('인쇄 창을 열지 못했습니다.')}
+  setTimeout(()=>{document.title=prev;f.remove()},1500);
+}
 async function pdfFrom(html,name,port){
+  if(!window.claude){await printPdf(html,name,port);return}
   say('PDF 만드는 중… (조금 걸립니다)');
   let h2c,J;try{[h2c,J]=await Promise.all([lib('h','https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>window.html2canvas),lib('j','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf&&window.jspdf.jsPDF)])}
   catch(e){say('PDF 도구를 불러오지 못했습니다.');return}
@@ -787,6 +818,7 @@ async function pdfFrom(html,name,port){
   }catch(e){say('PDF를 만들지 못했습니다.')}finally{box.remove()}
 }
 async function exportPdf(all){
+  if(!window.claude){const ds=all?st.days:[day()];await printPdf(reportHtml(ds),`교사겹침_조정보고서_${all?'전체':dfile(ds[0])}.pdf`,false);return}
   say('보고서 만드는 중… (몇 초 걸립니다)');
   let h2c,J;try{[h2c,J]=await Promise.all([lib('h','https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>window.html2canvas),lib('j','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf&&window.jspdf.jsPDF)])}
   catch(e){say('PDF 도구를 불러오지 못했습니다.');return}
