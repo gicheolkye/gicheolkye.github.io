@@ -47,7 +47,7 @@ header p{margin:8px 0 0;opacity:.9;max-width:60ch}
       <div>
         <h1>교사 겹침 점검</h1>
         <p>학년마다 교시 시각이 달라도, 실제 시각을 기준으로 한 교사가 두 수업에 동시에 들어가는지 찾습니다.</p>
-        <div class="hx" id="hx"><select id="xs" aria-label="내보낼 범위"><option value="1">이 날짜</option><option value="a">모든 날짜</option></select><button id="xx">엑셀로 내보내기</button><button id="pp">보고서 PDF</button></div>
+        <div class="hx" id="hx"><select id="xs" aria-label="내보낼 범위"><option value="1">이 날짜</option><option value="a">모든 날짜</option></select><button id="xx">엑셀로 내보내기</button><button id="pp">보고서 PDF</button><button id="bk" title="지금까지 작업한 내용을 파일 하나로 저장합니다">작업 백업 저장</button><button id="bkl" title="저장해 둔 백업 파일로 작업을 이어 합니다">백업 불러오기</button><input type="file" id="bkf" accept=".json,application/json" hidden></div>
         <p class="hxn" id="hxn" hidden>파일 저장은 claude.ai에서 이 페이지를 열면 쓸 수 있습니다.</p>
       </div>
       <div><div class="fig" id="fig"></div><div class="figsub" id="figsub"></div></div>
@@ -808,6 +808,26 @@ function setTheme(m){try{localStorage.setItem(KEY+'-theme',m)}catch(e){}
 {let m='auto';try{m=localStorage.getItem(KEY+'-theme')||'auto'}catch(e){}setTheme(m)}
 let DL=null;try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(x=>{DL=x;if(x)render()},()=>{})}catch(e){}
 $('pbtn').onclick=importPaste;
+/* 작업 백업: 브라우저에만 남는 작업 상태를 파일로 저장하고 다시 불러오기 */
+function backup(){
+  const n=new Date(),pad=x=>String(x).padStart(2,'0');
+  const stamp=`${n.getFullYear()}${pad(n.getMonth()+1)}${pad(n.getDate())}_${pad(n.getHours())}${pad(n.getMinutes())}`;
+  const data=JSON.stringify({app:'tt-conflict',v:2,saved:n.toISOString(),st},null,1);
+  saveFile(`교사겹침점검_백업_${stamp}.json`,new Blob([data],{type:'application/json'}));
+}
+async function restore(f){
+  if(!f)return;let o;
+  try{o=JSON.parse(await f.text())}catch(e){say('백업 파일을 읽지 못했습니다. 이 페이지에서 저장한 .json 파일인지 확인해 주세요.');return}
+  const s=o&&o.app==='tt-conflict'?o.st:o;
+  if(!s||!Array.isArray(s.days)||!s.days.length||!s.days.every(d=>d&&d.grades&&d.orig)){say('이 페이지의 백업 파일이 아닙니다.');return}
+  push();st=s;
+  if(!st.courses)st.courses=clone(COURSES);if(!st.reco)st.reco={};if(!Array.isArray(st.log))st.log=[];
+  if(st.gapv!==1){st.gap=0;st.gapv=1}
+  st.cur=Math.min(Math.max(0,+st.cur||0),st.days.length-1);sel=null;save();render();
+  const t=o.saved?new Date(o.saved):null;
+  say(`백업을 불러왔습니다${t&&!isNaN(t)?' ('+t.toLocaleString('ko-KR')+' 저장)':''}. 날짜 ${st.days.length}개. 되돌리기로 취소할 수 있습니다.`);
+}
+$('bkf').onchange=e=>{restore(e.target.files[0]);e.target.value=''};
 $('undo').onclick=()=>{if(!hist.length){say('되돌릴 것이 없습니다.');return}st=JSON.parse(hist.pop());sel=null;save();render();say('되돌렸습니다.')};
 $('q').oninput=e=>{q=e.target.value.trim();render()};
 $('gap').onchange=e=>{st.gap=Math.max(0,+e.target.value||0);save();render()};
@@ -829,6 +849,8 @@ document.addEventListener('click',e=>{
   if(t.id==='mkall'){makeReco(st.days.map((x,i)=>i).filter(i=>Object.keys(st.days[i].grades).length&&!st.reco[st.days[i].name]));return}
   if(t.id==='xx'){exportXlsx($('xs').value==='a');return}
   if(t.id==='pp'){exportPdf($('xs').value==='a');return}
+  if(t.id==='bk'){backup();return}
+  if(t.id==='bkl'){$('bkf').click();return}
   if(t.dataset.th){setTheme(t.dataset.th);return}
   if(t.dataset.view){st.view=t.dataset.view;sel=null;save();render();return}
   if(t.dataset.vx){const v=t.dataset.vx;if(v==='xlsx')viewXlsx('t');else if(v==='pdf')viewPdf('t');else if(v==='cxlsx')viewXlsx('c');else viewPdf('c');return}
