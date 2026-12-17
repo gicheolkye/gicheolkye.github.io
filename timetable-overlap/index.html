@@ -192,11 +192,23 @@ button.wide{width:100%;margin-bottom:12px}
 .rep thead th{background:#e9f7f0}
 .rep td.c{background:#d9f5e6}.rep td.x{background:#fde3e3}
 .rep td s{color:#888;font-size:11px;display:block}
-.rep.port{width:780px;font-size:15px}
-.rep.port .blk{padding:6px 4px}.rep.port h2{font-size:26px}
-.rep.port table{font-size:16px;table-layout:fixed}.rep.port th,.rep.port td{padding:8px 7px}
-.rep.port tbody td,.rep.port tbody th{height:var(--rh,96px)}.rep.port tbody th{font-size:18px;text-align:center;vertical-align:middle}
-.rep.port td s{font-size:13px;margin-top:2px}.rep.port thead th{font-size:15px;padding:10px 7px}
+.rep.port{width:780px;font-size:15px;font-family:"Noto Sans KR",system-ui,sans-serif;word-break:keep-all}
+.rep.port .blk{padding:0}
+.rep .ph{display:flex;justify-content:space-between;align-items:flex-end;background:#00a862;color:#fff;padding:22px 24px 18px;border-radius:14px 14px 0 0}
+.rep .ph .pk{font-size:14px;opacity:.9}.rep .ph h2{font-size:34px;margin:2px 0 0;line-height:1.1;color:#fff}.rep .ph .pd{font-size:15px;opacity:.95}
+.rep.port table{font-size:16px;table-layout:fixed;border-collapse:collapse;width:100%}
+.rep.port th,.rep.port td{border:1px solid #d5dbd8;padding:6px;text-align:center;vertical-align:middle}
+.rep.port thead th{background:#eafaf2;color:#0b3d27;font-size:16px;font-weight:700;padding:12px 6px}
+.rep.port tbody th{background:#f6faf8;font-size:24px;font-weight:700;color:#0b3d27;height:var(--rh,96px)}
+.rep.port tbody td{height:var(--rh,96px)}
+.rep.port td.e{background:#fbfcfb}
+.rep.port td.c{background:#dcf5e8}.rep.port td.x{background:#fde4e4}
+.rep .pe{display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.25}
+.rep .pe+.pe{border-top:1px dashed #c9cfcc;margin-top:6px;padding-top:6px}
+.rep .pe b{font-size:19px;color:#111}.rep .pe span{font-size:15px;color:#333}.rep .pe small{font-size:12.5px;color:#6b7470}
+.rep .pf{display:flex;gap:18px;align-items:center;font-size:13px;color:#555;padding:12px 4px 0}
+.rep .pf .sp{flex:1}.rep .pf i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px;border:1px solid #c9cfcc}
+.rep .pf .lc{background:#dcf5e8}.rep .pf .lx{background:#fde4e4}
 .rep .big{font-size:20px;font-weight:700;color:#00a862}
 .cf li b{font-size:15px}
 .cf .t{display:block;color:var(--ink);opacity:.8}
@@ -723,19 +735,24 @@ async function viewXlsx(kind){
       const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:8},...ds.map(()=>({wch:30}))];X.utils.book_append_sheet(wb,ws,sn(gname(cc)))}}
   await saveFile(kind==='t'?'교사별_시간표.xlsx':'학년반별_시간표.xlsx',new Blob([X.write(wb,{bookType:'xlsx',type:'array'})]));
 }
-function repGrid(title,rows,ds,n){
-  const rh=Math.min(150,Math.floor(930/Math.max(1,n||7)));
-  return`<div class="blk"><h2>${esc(title)}</h2><p>${esc(ds.map(d=>d.name).join(', '))} · 초록: 옮긴 수업 · 빨강: 겹침</p><table style="--rh:${rh}px"><thead><tr><th style="width:52px">교시</th>${ds.map(d=>`<th>${esc(d.name)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+function repGrid(name,kind,rows,ds,n){
+  const rh=Math.min(160,Math.floor(900/Math.max(1,n||7))),now=new Date();
+  return`<div class="blk pg"><div class="ph"><div><span class="pk">${kind}</span><h2>${esc(name)}</h2></div><span class="pd">${esc(ds[0].name)} ~ ${esc(ds[ds.length-1].name)}</span></div>`+
+    `<table style="--rh:${rh}px"><colgroup><col style="width:64px">${ds.map(()=>'<col>').join('')}</colgroup><thead><tr><th>교시</th>${ds.map(d=>`<th>${esc(d.name)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`+
+    `<div class="pf"><span><i class="lc"></i>옮긴 수업</span><span><i class="lx"></i>교사 겹침</span><span class="sp"></span><span>${now.getFullYear()}.${now.getMonth()+1}.${now.getDate()}. 작성</span></div></div>`;
 }
+const pcell=(main,sub,time,cls)=>`<div class="pe ${cls}"><b>${esc(main)}</b>${sub?`<span>${esc(sub)}</span>`:''}${time?`<small>${esc(time)}</small>`:''}</div>`;
 async function viewPdf(kind){
   const ds=vdays();if(!ds.length){say('시간표를 먼저 올려 주세요.');return}
   const{T,C}=collect();let html='';
   if(kind==='t')for(const n of [...T.keys()].sort((a,b)=>a.localeCompare(b,'ko'))){const td=T.get(n);let mp=0;for(const di in td)for(const p in td[di])mp=Math.max(mp,+p+1);let r='';
-      for(let p=0;p<mp;p++)r+=`<tr><th>${p+1}</th>`+ds.map((_,di)=>{const L=(td[di]||{})[p]||[];return`<td class="${L.some(e=>e.bad)?'x':L.some(e=>e.mv)?'c':''}">${L.map(e=>`${esc(gname(e))} ${esc(subj(e.c))}<s style="text-decoration:none">${tm(e)}</s>`).join('<br>')}</td>`}).join('')+`</tr>`;
-      html+=repGrid(n+' 선생님 시간표',r,ds,mp)}
+      for(let p=0;p<mp;p++)r+=`<tr><th>${p+1}</th>`+ds.map((_,di)=>{const L=(td[di]||{})[p]||[];
+        return`<td class="${L.some(e=>e.bad)?'x':L.some(e=>e.mv)?'c':L.length?'':'e'}">${L.map(e=>pcell(subj(e.c),gname(e),tm(e),'')).join('')}</td>`}).join('')+`</tr>`;
+      html+=repGrid(n+' 선생님','교사별 시간표',r,ds,mp)}
   else for(const cc of C.values()){let mp=0;for(const di in cc.d)for(const p in cc.d[di])if(cc.d[di][p].c)mp=Math.max(mp,+p+1);let r='';
-      for(let p=0;p<mp;p++)r+=`<tr><th>${p+1}</th>`+ds.map((_,di)=>{const e=(cc.d[di]||{})[p];return e&&e.c?`<td class="${e.bad?'x':e.mv?'c':''}">${esc(e.c)}<s style="text-decoration:none">${tm(e)}</s></td>`:'<td></td>'}).join('')+`</tr>`;
-      html+=repGrid(gname(cc)+' 시간표',r,ds,mp)}
+      for(let p=0;p<mp;p++)r+=`<tr><th>${p+1}</th>`+ds.map((_,di)=>{const e=(cc.d[di]||{})[p];
+        return e&&e.c?`<td class="${e.bad?'x':e.mv?'c':''}">${pcell(subj(e.c),teachers(e.c).join(', ')+' 선생님',tm(e),'')}</td>`:'<td class="e"></td>'}).join('')+`</tr>`;
+      html+=repGrid(gname(cc),'학년반별 시간표',r,ds,mp)}
   await pdfFrom(html,kind==='t'?'교사별_시간표.pdf':'학년반별_시간표.pdf',true);
 }
 async function pdfFrom(html,name,port){
