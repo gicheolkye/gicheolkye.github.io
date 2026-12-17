@@ -85,6 +85,7 @@ main{padding:24px 0 48px}
 .paste textarea{width:100%;min-height:140px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:14px}
 .paste .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 14px}
 .paste.drop{outline:3px dashed var(--g)}
+.chip i{font-style:normal;font-size:11px;color:var(--mute);margin-left:2px}.chip.near{box-shadow:inset 0 0 0 2px var(--g)}
 .fbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:10px;background:var(--g);color:#fff;font-weight:600;cursor:pointer}.fbtn input{max-width:12em;font-size:14px}
 #fmsg{font-size:14px}
 .paste ol{margin:6px 0;padding-left:20px;font-size:15px;color:var(--mute)}
@@ -123,6 +124,14 @@ main{padding:24px 0 48px}
       <button class="pri" id="pbtn">불러오기</button>
       <span id="pmsg"></span>
     </div>
+  </details>
+
+  <details class="paste" id="rosterbox">
+    <summary>교과별 교사 명단 (보강할 때 같은 교과 선생님 찾기)</summary>
+    <p class="hint">교무 시스템의 교과별 교사 표를 그대로 복사해 붙여넣으세요. "국어 (정원 8 ...)" 다음 칸에 "하주원 · 안정희 · 김욱한[부장]"처럼 이름이 있는 형식입니다. 이름 뒤 (화), (윤) 같은 세부 과목, [부장], [기간제], [휴직] 표시도 읽습니다.</p>
+    <p class="hint">명단을 넣으면 빈 교사 목록의 "같은 교과"를 이 명단으로 나눕니다. 세부 과목이 같은 선생님이 맨 앞에 나오고, [휴직] 선생님은 목록에서 뺍니다. 명단은 이 브라우저와 작업 백업 파일에만 저장됩니다.</p>
+    <textarea id="rt" placeholder="교과	교사&#10;국어 (정원 8 · 부장 1)	하주원 · 안정희 · 김욱한[부장] ..."></textarea>
+    <div class="row"><button class="pri" id="rbtn">명단 적용</button><button id="rclr">명단 지우기</button><span id="rmsg"></span></div>
   </details>
 
   <div class="layout">
@@ -423,11 +432,33 @@ const fx=x=>movable(day(),x.g,x.r,x.p)?'고정':'이동';
 /* 빈 교사 찾기: 그 시간에 수업이 없는 교사 (불러온 모든 날짜에 나오는 교사 기준) */
 const AREAS=[['영어',/영어/],['제2외국어',/일본어|중국어|한문/],['수학',/수학|미적분|확률|기하|통계/],['정보·기술',/정보|인공지능|로봇|공학|지식/],['사회',/사회|한국사|역사|지리|윤리|정치|경제|동아시아|세계/],['국어',/국어|화법|작문|독서|언어|매체|문학/],['과학',/과학|물리|화학|생명|지구|물질|역학|세포|환경|실험/],['체육',/체육|스포츠/],['예술',/음악|미술/],['진로',/진로/]];
 const areaOf=s=>{for(const[a,re]of AREAS)if(re.test(s))return a;return'기타'};
+/* 교과별 교사 명단: 붙여넣은 표에서 교사마다 교과, 세부 과목, 표시([부장] [기간제] [휴직])를 읽는다 */
+function parseRoster(txt){
+  const R={};let cur='';
+  for(const line of String(txt).split(/\r?\n/)){
+    const cols=line.split('\t'),head=(cols[0]||'').trim(),rest=cols.slice(1).join(' ').trim();
+    if(head){if(/합계\s*$/.test(head)||head==='교과'){cur='';continue}cur=head.replace(/\s*\(정원[^)]*\)\s*$/,'').trim()}
+    if(!cur||!rest)continue;
+    for(const tok of rest.split(/\s*[·•,，]\s*|\s{2,}/)){
+      const m=tok.trim().match(/^([가-힣A-Za-z]+?)\s*(?:\(([^)]*)\))?\s*((?:\[[^\]]*\]\s*)*)$/);if(!m)continue;
+      const name=m[1];if(/^(신규|채용)\d*$/.test(name))continue;
+      const tags=[...m[3].matchAll(/\[([^\]]*)\]/g)].map(x=>x[1].trim());
+      R[name]={s:cur,d:(m[2]||'').trim(),tags};
+    }
+  }
+  return R;
+}
+const ros=t=>st.roster&&st.roster[t]||null;
+const onLeave=t=>{const r=ros(t);return!!(r&&r.tags.includes('휴직'))};
+function lessonArea(y,ex){for(const t of[...(ex||[]),...teachers(y.c)]){const r=ros(t);if(r)return{a:r.s,d:r.d}}return{a:areaOf(subj(y.c)),d:''}}
 function tInfo(){
   const m=new Map();
   for(const d of st.days)for(const k of ['orig','grades'])for(const g in d[k])for(const row of d[k][g].rows)for(const c of row.cells){if(!c)continue;
     const a=areaOf(subj(c));for(const t of teachers(c)){let o=m.get(t);if(!o)m.set(t,o={});o[a]=(o[a]||0)+1}}
-  const out=new Map();for(const[t,o]of m)out.set(t,Object.keys(o).sort((x,y)=>o[y]-o[x])[0]);return out;
+  const out=new Map();for(const[t,o]of m)out.set(t,ros(t)?ros(t).s:Object.keys(o).sort((x,y)=>o[y]-o[x])[0]);
+  if(st.roster)for(const t in st.roster)if(!out.has(t))out.set(t,st.roster[t].s);
+  for(const t of[...out.keys()])if(onLeave(t))out.delete(t);
+  return out;
 }
 function freeAt(d,s,e,ex){
   const busy=new Set(),load=new Map();
@@ -446,10 +477,16 @@ function applySub(g,r,p,from,to){
   st.log.push(`[보강] ${d.name} ${g}학년 ${row.label} ${p+1}교시 ${subj(c)}: ${from||ts.join(', ')} → ${to}`);
   freeKey=null;sug=null;sel=null;save();render();say(`${to} 선생님으로 바꿨습니다. 겹침 ${b0}건 → ${score(window._A).b}건. 되돌리기로 취소할 수 있습니다.`);
 }
+function sameFree(d,y,ex){
+  const{a:A,d:D}=lessonArea(y,ex),F=freeAt(d,y.s,y.e,ex);
+  const same=F.filter(f=>f.a===A);if(D)same.sort((x,z)=>((ros(z.t)||{}).d===D)-((ros(x.t)||{}).d===D)||x.n-z.n||x.t.localeCompare(z.t,'ko'));
+  return{A,D,same,oth:F.filter(f=>f.a!==A)};
+}
 function freeList(d,y,ex){
-  const A=areaOf(subj(y.c)),F=freeAt(d,y.s,y.e,ex),same=F.filter(f=>f.a===A),oth=F.filter(f=>f.a!==A);
-  const chip=f=>`<button class="chip" data-sub="${y.g},${y.r},${y.p}" data-from="${esc(ex[0]||'')}" data-to="${esc(f.t)}" title="${esc(f.t)} 선생님으로 바꾸기">${esc(f.t)}<small>${f.a===A?'':esc(f.a)+' · '}${f.n?'이날 '+f.n+'시간':'이날 수업 없음'}</small></button>`;
-  return`<div class="free"><b>${esc(desc(y))} ${esc(subj(y.c))}</b><span class="fl">이름을 누르면 그 선생님으로 바뀝니다 · 같은 교과(${esc(A)})</span><div class="chips">${same.map(chip).join('')||'<span class="none">없음</span>'}</div>`+
+  const{A,D,same,oth}=sameFree(d,y,ex);
+  const info=t=>{const r=ros(t);if(!r)return'';return[r.d,...r.tags].filter(Boolean).join(', ')};
+  const chip=f=>`<button class="chip${D&&(ros(f.t)||{}).d===D?' near':''}" data-sub="${y.g},${y.r},${y.p}" data-from="${esc(ex[0]||'')}" data-to="${esc(f.t)}" title="${esc(f.t)} 선생님으로 바꾸기">${esc(f.t)}${info(f.t)?' <i>'+esc(info(f.t))+'</i>':''}<small>${f.a===A?'':esc(f.a)+', '}${f.n?'이날 '+f.n+'시간':'이날 수업 없음'}</small></button>`;
+  return`<div class="free"><b>${esc(desc(y))} ${esc(subj(y.c))}</b><span class="fl">이름을 누르면 그 선생님으로 바뀝니다. 같은 교과(${esc(A)}${D?', 세부 과목 '+esc(D)+' 먼저':''})${st.roster?'':', 교과는 가르치는 과목으로 추정'}</span><div class="chips">${same.map(chip).join('')||'<span class="none">없음</span>'}</div>`+
     (oth.length?`<details><summary>다른 교과 ${oth.length}명</summary><div class="chips">${oth.map(chip).join('')}</div></details>`:'')+`</div>`;
 }
 let freeKey=null;
@@ -671,7 +708,7 @@ function reportHtml(ds){
   for(const s of sum){const d=s.d;
     h+=`<div class="blk brk"><h2>${esc(d.name)}</h2><p><span class="big">겹침 ${s.b}건 → ${s.a.length}건</span> · ${new Set(s.ch.map(c=>c.g+'-'+c.r)).size}개 반 ${s.ch.length}칸 변경</p>`;
     h+=s.a.length?`<h3>남은 겹침</h3><table><thead><tr><th>교사</th><th>수업 1</th><th>수업 2</th><th>겹친 시간</th><th>조치</th><th>들어갈 수 있는 같은 교과 교사 (수업 1 / 수업 2)</th></tr></thead><tbody>`+s.a.map(x=>{const both=!movable(d,x.a.g,x.a.r,x.a.p)&&!movable(d,x.b.g,x.b.r,x.b.p);
-      return`<tr><td>${esc(x.t)}</td><td>${esc(desc(x.a))} ${esc(subj(x.a.c))}</td><td>${esc(desc(x.b))} ${esc(subj(x.b.c))}</td><td>${x.ov}분</td><td>${both?'이동수업끼리 겹침 · 보강·대강 필요':'고정수업 포함 · 추가 조정 또는 보강 검토'}</td><td>${[x.a,x.b].map(y=>{const A=areaOf(subj(y.c));return esc(freeAt(d,y.s,y.e,[x.t]).filter(f=>f.a===A).map(f=>f.t).join(', ')||'없음')}).join(' / ')}</td></tr>`}).join('')+`</tbody></table>`:`<p>남은 겹침이 없습니다.</p>`;
+      return`<tr><td>${esc(x.t)}</td><td>${esc(desc(x.a))} ${esc(subj(x.a.c))}</td><td>${esc(desc(x.b))} ${esc(subj(x.b.c))}</td><td>${x.ov}분</td><td>${both?'이동수업끼리 겹침 · 보강·대강 필요':'고정수업 포함 · 추가 조정 또는 보강 검토'}</td><td>${[x.a,x.b].map(y=>{return esc(sameFree(d,y,[x.t]).same.map(f=>f.t).join(', ')||'없음')}).join(' / ')}</td></tr>`}).join('')+`</tbody></table>`:`<p>남은 겹침이 없습니다.</p>`;
     h+=`</div>`;
     for(let i=0;i<s.ch.length;i+=22){const part=s.ch.slice(i,i+22);
       h+=`<div class="blk"><h3>${esc(d.name)} 변경 목록${s.ch.length>22?' ('+(i/22+1)+')':''}</h3><table><thead><tr><th>학년</th><th>반</th><th>교시</th><th>시간</th><th>원래 수업</th><th>변경 수업</th></tr></thead><tbody>`+
@@ -840,6 +877,17 @@ function setTheme(m){try{localStorage.setItem(KEY+'-theme',m)}catch(e){}
 {let m='auto';try{m=localStorage.getItem(KEY+'-theme')||'auto'}catch(e){}setTheme(m)}
 let DL=null;try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(x=>{DL=x;if(x)render()},()=>{})}catch(e){}
 $('pbtn').onclick=importPaste;
+function rosterMsg(){
+  const el=$('rmsg');if(!st.roster){el.textContent='명단 없음: 교과를 가르치는 과목으로 추정합니다.';return}
+  const R=st.roster,n=Object.keys(R),subs=new Set(n.map(t=>R[t].s)),lv=n.filter(t=>R[t].tags.includes('휴직'));
+  const inTT=new Set();for(const d of st.days)for(const g in d.grades)for(const row of d.grades[g].rows)for(const c of row.cells)if(c)teachers(c).forEach(t=>inTT.add(t));
+  const miss=[...inTT].filter(t=>!R[t]).sort((a,b)=>a.localeCompare(b,'ko'));
+  el.textContent=`적용됨: 교과 ${subs.size}개, 교사 ${n.length}명${lv.length?' (휴직 '+lv.length+'명은 보강 목록에서 뺌)':''}.`+(miss.length?` 시간표에는 있지만 명단에 없는 교사 ${miss.length}명: ${miss.join(', ')}`:'');
+}
+$('rbtn').onclick=()=>{const R=parseRoster($('rt').value);if(!Object.keys(R).length){$('rmsg').textContent='교사 이름을 찾지 못했습니다. 교과와 교사가 탭으로 나뉜 표를 그대로 붙여넣어 주세요.';return}
+  push();st.roster=R;save();render();rosterMsg();$('rt').value='';say('교과별 교사 명단을 적용했습니다.')};
+$('rclr').onclick=()=>{if(!st.roster)return;push();delete st.roster;save();render();rosterMsg();say('교과별 교사 명단을 지웠습니다. 되돌리기로 취소할 수 있습니다.')};
+rosterMsg();
 /* 작업 백업: 브라우저에만 남는 작업 상태를 파일로 저장하고 다시 불러오기 */
 function backup(){
   const n=new Date(),pad=x=>String(x).padStart(2,'0');
@@ -855,7 +903,7 @@ async function restore(f){
   push();st=s;
   if(!st.courses)st.courses=clone(COURSES);if(!st.reco)st.reco={};if(!Array.isArray(st.log))st.log=[];
   if(st.gapv!==1){st.gap=0;st.gapv=1}
-  st.cur=Math.min(Math.max(0,+st.cur||0),st.days.length-1);sel=null;save();render();
+  st.cur=Math.min(Math.max(0,+st.cur||0),st.days.length-1);sel=null;save();render();rosterMsg();
   const t=o.saved?new Date(o.saved):null;
   say(`백업을 불러왔습니다${t&&!isNaN(t)?' ('+t.toLocaleString('ko-KR')+' 저장)':''}. 날짜 ${st.days.length}개. 되돌리기로 취소할 수 있습니다.`);
 }
