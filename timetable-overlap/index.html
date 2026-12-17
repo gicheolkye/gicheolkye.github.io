@@ -226,6 +226,10 @@ button.wide{width:100%;margin-bottom:12px}
 .cf .t{display:block;color:var(--ink);opacity:.8}
 .log{list-style:none;margin:0 0 10px;padding:0;font-size:14px;display:grid;gap:6px;max-height:30vh;overflow:auto}
 .log li{border-bottom:1px solid var(--line);padding-bottom:6px}
+.subs li{display:flex;gap:8px;align-items:center;justify-content:space-between}.subs .sb{display:flex;gap:4px;flex:none}
+.tally{border-collapse:collapse;width:100%;font-size:14px;margin:6px 0 10px}.tally th,.tally td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:center}.tally td:first-child,.tally th:first-child{text-align:left}
+.tally .pl{color:var(--g);font-weight:700}.tally .mi{color:var(--badb);font-weight:700}
+.subnow{display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:10px;background:var(--bg);border:1px solid var(--g);margin-bottom:10px;font-size:14px}.subnow button{align-self:flex-start}
 .panel .btns{display:flex;flex-wrap:wrap;gap:8px}
 .panel .btns button{font-size:14px;min-height:40px}
 .none{color:var(--mute);font-size:15px}
@@ -385,7 +389,7 @@ function render(){
 
   $('side').innerHTML=selFree(d)+`<div class="panel"><h3>${esc(d.name)} 겹침 목록</h3><p class="hint">1학년 수업과 이동수업 강좌목록에 없는 수업은 원적반 고정수업이라 교시를 바꿀 수 있습니다.</p>${recoHtml(d,A)}${twinHtml(d)}${A.list.some(x=>x.l)?'<button id="auto" class="wide">지금 상태에서 자동 조정</button>':''}`+(A.list.length?`<ul class="cf">`+A.list.map((x,i)=>
     `<li data-cf="${i}" class="${x.dup?'d':x.l===1?'w':''}"><b>${esc(x.t)}</b> · ${x.dup?'같은 이동수업이 두 줄에 표시됨 (겹침 아님)':x.l===2?x.ov+'분 겹침':'사이 '+(-x.ov)+'분'}<span class="t">${esc(desc(x.a))} ${esc(subj(x.a.c))}</span><span class="t">${esc(desc(x.b))} ${esc(subj(x.b.c))}</span>${x.dup?'':sugHtml(d,x,i)}</li>`).join('')+`</ul>`:`<p class="none">겹치는 교사가 없습니다.</p>`)+`</div>`+
-    `<div class="panel"><h3>변경 내역</h3>`+(st.log.length?`<ul class="log">`+st.log.map(x=>`<li>${esc(x)}</li>`).join('')+`</ul>`:`<p class="none">아직 옮긴 수업이 없습니다.</p>`)+
+    subPanel()+`<div class="panel"><h3>변경 내역</h3>`+(st.log.length?`<ul class="log">`+st.log.map(x=>`<li>${esc(x)}</li>`).join('')+`</ul>`:`<p class="none">아직 옮긴 수업이 없습니다.</p>`)+
     `<div class="btns"><button id="cplog">변경 내역 복사</button><button id="cptt">이 날짜 시간표 복사</button><button id="reset">${confirmKey==='reset'?'정말 처음으로?':'이 날짜 처음 상태로'}</button><button id="delday">${confirmKey==='day'?'정말 삭제?':'이 날짜 탭 삭제'}</button></div></div>`;
   window._A=A;
 }
@@ -473,17 +477,37 @@ function applySub(g,r,p,from,to){
   const d=day(),G=d.grades[g],row=G&&G.rows[r];if(!row)return;const c=row.cells[p]||'';if(!c)return;
   const ts=teachers(c);let nts=ts.map(x=>x===from?to:x);if(!ts.includes(from))nts=[to];
   const nc=subj(c)+'('+[...new Set(nts)].join(', ')+')';if(nc===c)return;
-  const b0=score(analyze(d)).b;push();row.cells[p]=nc;
-  st.log.push(`[보강] ${d.name} ${g}학년 ${row.label} ${p+1}교시 ${subj(c)}: ${from||ts.join(', ')} → ${to}`);
+  const s0=subAt(d,g,r,p),b0=score(analyze(d)).b;push();row.cells[p]=nc;
+  st.log.push(s0&&s0.to.length?`[보강 변경] ${d.name} ${g}학년 ${row.label} ${p+1}교시 ${subj(c)}: 원래 ${s0.from.join(', ')}, 보강 ${from||ts.join(', ')} → ${to}`:`[보강] ${d.name} ${g}학년 ${row.label} ${p+1}교시 ${subj(c)}: ${from||ts.join(', ')} → ${to}`);
   freeKey=null;sug=null;sel=null;save();render();say(`${to} 선생님으로 바꿨습니다. 겹침 ${b0}건 → ${score(window._A).b}건. 되돌리기로 취소할 수 있습니다.`);
 }
-function sameFree(d,y,ex){
-  const{a:A,d:D}=lessonArea(y,ex),F=freeAt(d,y.s,y.e,ex);
+function sameFree(d,y,ex,orig){
+  const{a:A,d:D}=lessonArea(y,orig&&orig.length?orig:ex),F=freeAt(d,y.s,y.e,ex.concat(orig||[]));
   const same=F.filter(f=>f.a===A);if(D)same.sort((x,z)=>((ros(z.t)||{}).d===D)-((ros(x.t)||{}).d===D)||x.n-z.n||x.t.localeCompare(z.t,'ko'));
   return{A,D,same,oth:F.filter(f=>f.a!==A)};
 }
-function freeList(d,y,ex){
-  const{A,D,same,oth}=sameFree(d,y,ex);
+function cancelSub(di,g,r,p){
+  const d=st.days[di];if(!d)return;const G=d.grades[g],O=d.orig[g];if(!G||!O||!G.rows[r]||!O.rows[r])return;
+  const s=subAt(d,g,r,p);if(!s)return;const c=G.rows[r].cells[p],o=O.rows[r].cells[p];
+  push();G.rows[r].cells[p]=o;st.log.push(`[보강 취소] ${d.name} ${g}학년 ${G.rows[r].label} ${p+1}교시 ${subj(o)}: ${s.to.join(', ')} → ${s.from.join(', ')} (원래대로)`);
+  sel=null;save();render();say(`${d.name} ${g}학년 ${G.rows[r].label} ${p+1}교시를 원래 ${s.from.join(', ')} 선생님으로 되돌렸습니다. 되돌리기로 취소할 수 있습니다.`);
+}
+/* 보강 현황: 지금 시간표에 실제로 들어간 보강(원래 시간표와 과목은 같고 교사만 다른 칸)을 모든 날짜에서 모아 시수를 센다 */
+function subsAll(){const L=[];st.days.forEach((d,di)=>{for(const g in d.grades)d.grades[g].rows.forEach((row,r)=>row.cells.forEach((c,p)=>{const s=subAt(d,g,r,p);if(s&&s.to.length)L.push({di,d,g:+g,r,p,lab:row.label,sj:subj(c),from:s.from,to:s.to})}))});return L}
+function subTally(L){const m=new Map(),get=t=>{if(!m.has(t))m.set(t,{t,i:0,o:0});return m.get(t)};
+  for(const x of L){x.to.forEach(t=>get(t).i++);x.from.forEach(t=>get(t).o++)}
+  return[...m.values()].sort((a,b)=>(b.i-b.o)-(a.i-a.o)||a.t.localeCompare(b.t,'ko'))}
+const subLine=x=>`${x.d.name} ${x.g}학년 ${x.lab} ${x.p+1}교시 ${x.sj}: ${x.from.join(', ')} → ${x.to.join(', ')}`;
+const sgn=n=>n>0?'+'+n:String(n);
+function subPanel(){
+  const L=subsAll();if(!L.length)return'';const T=subTally(L);
+  return`<div class="panel"><h3>보강 현황 (모든 날짜 ${L.length}건)</h3><p class="hint">지금 시간표에 실제로 들어가 있는 보강입니다. <b>바꾸기</b>를 누르면 그 칸으로 가서 다른 선생님을 고를 수 있고, <b>취소</b>를 누르면 원래 선생님으로 돌아갑니다.</p>`+
+    `<ul class="log subs">`+L.map(x=>`<li><span>${esc(subLine(x))}</span><span class="sb"><button class="sm" data-subgo="${x.di},${x.g},${x.r},${x.p}">바꾸기</button><button class="sm" data-subx="${x.di},${x.g},${x.r},${x.p}">취소</button></span></li>`).join('')+`</ul>`+
+    `<table class="tally"><thead><tr><th>선생님</th><th>들어감</th><th>빠짐</th><th>시수</th></tr></thead><tbody>`+T.map(x=>{const n=x.i-x.o;return`<tr><td>${esc(x.t)}</td><td>${x.i}</td><td>${x.o}</td><td class="${n>0?'pl':n<0?'mi':''}">${sgn(n)}</td></tr>`}).join('')+`</tbody></table>`+
+    `<div class="btns"><button id="cpsub">보강 현황 복사</button></div></div>`;
+}
+function freeList(d,y,ex,orig){
+  const{A,D,same,oth}=sameFree(d,y,ex,orig);
   const info=t=>{const r=ros(t);if(!r)return'';return[r.d,...r.tags].filter(Boolean).join(', ')};
   const chip=f=>`<button class="chip${D&&(ros(f.t)||{}).d===D?' near':''}" data-sub="${y.g},${y.r},${y.p}" data-from="${esc(ex[0]||'')}" data-to="${esc(f.t)}" title="${esc(f.t)} 선생님으로 바꾸기">${esc(f.t)}${info(f.t)?' <i>'+esc(info(f.t))+'</i>':''}<small>${f.a===A?'':esc(f.a)+', '}${f.n?'이날 '+f.n+'시간':'이날 수업 없음'}</small></button>`;
   return`<div class="free"><b>${esc(desc(y))} ${esc(subj(y.c))}</b><span class="fl">이름을 누르면 그 선생님으로 바뀝니다. 같은 교과(${esc(A)}${D?', 세부 과목 '+esc(D)+' 먼저':''})${st.roster?'':', 교과는 가르치는 과목으로 추정'}</span><div class="chips">${same.map(chip).join('')||'<span class="none">없음</span>'}</div>`+
@@ -496,7 +520,9 @@ function sugHtml(d,x,i){
 }
 function selFree(d){
   if(!sel)return'';const G=d.grades[sel.g];if(!G)return'';const P=G.periods[sel.p],row=G.rows[sel.r],c=row&&row.cells[sel.p]||'';if(!P||P.s==null)return'';
-  return`<div class="panel"><h3>선택한 칸의 빈 교사</h3>`+freeList(d,{g:sel.g,r:sel.r,lab:row.label,p:sel.p,s:P.s,e:P.e,c},teachers(c))+`<p class="hint">불러온 시간표에 그 시각 수업이 없는 교사입니다. 출장·업무 일정은 반영되지 않습니다.</p></div>`;
+  const sb=subAt(d,sel.g,sel.r,sel.p),di=st.days.indexOf(d);
+  const head=sb&&sb.to.length?`<div class="subnow"><b>보강 들어간 칸</b><span>원래 ${esc(sb.from.join(', '))} 선생님 → 지금 ${esc(sb.to.join(', '))} 선생님</span><span>아래에서 다른 선생님을 누르면 보강 교사가 바뀝니다.</span><button class="sm" data-subx="${di},${sel.g},${sel.r},${sel.p}">원래 선생님으로 되돌리기</button></div>`:'';
+  return`<div class="panel" id="selpanel"><h3>선택한 칸의 빈 교사</h3>`+head+freeList(d,{g:sel.g,r:sel.r,lab:row.label,p:sel.p,s:P.s,e:P.e,c},teachers(c),sb?sb.from:null)+`<p class="hint">불러온 시간표에 그 시각 수업이 없는 교사입니다. 출장·업무 일정은 반영되지 않습니다.</p></div>`;
 }
 function sugCore(d,x,i){
   const ma=movable(d,x.a.g,x.a.r,x.a.p),mb=movable(d,x.b.g,x.b.r,x.b.p);
@@ -918,6 +944,9 @@ document.addEventListener('click',e=>{
   if(t.dataset.tab!=null){st.cur=+t.dataset.tab;sel=null;save();render();return}
   if(t.id==='addday'){const box=document.createElement('span');box.innerHTML=`<input id="nd" placeholder="예: 12/29" style="width:9em;min-height:44px;border-radius:10px;border:0;padding:0 10px;color:#04140c"> <button id="ndok">추가</button>`;t.replaceWith(box);$('nd').focus();return}
   if(t.id==='ndok'){addDay($('nd').value);return}
+  if(t.dataset.subx){const[di,g,r,p]=t.dataset.subx.split(',').map(Number);cancelSub(di,g,r,p);return}
+  if(t.dataset.subgo){const[di,g,r,p]=t.dataset.subgo.split(',').map(Number);st.cur=di;st.view='check';sel={g,r,p};save();render();const sp=$('selpanel');if(sp)sp.scrollIntoView({behavior:'smooth',block:'start'});say('보강 칸을 골랐습니다. 오른쪽에서 다른 선생님을 누르거나 원래대로 되돌리세요.');return}
+  if(t.id==='cpsub'){const L=subsAll(),T=subTally(L);copy(L.map(subLine).join('\n')+'\n\n선생님\t들어감\t빠짐\t시수\n'+T.map(x=>`${x.t}\t${x.i}\t${x.o}\t${sgn(x.i-x.o)}`).join('\n'),'보강 현황을 복사했습니다.');return}
   if(t.dataset.sub){const[g,r,p]=t.dataset.sub.split(',').map(Number);applySub(g,r,p,t.dataset.from,t.dataset.to);return}
   if(t.dataset.free!=null){const k=ikey(window._A.list[+t.dataset.free]);freeKey=freeKey===k?null:k;render();return}
   if(t.dataset.sug!=null){sug=ikey(window._A.list[+t.dataset.sug]);render();return}
@@ -947,7 +976,7 @@ document.addEventListener('click',e=>{
   if(t.id==='cptt'){const d=day();let out=[];for(const g of [1,2,3]){const G=d.grades[g];if(!G)continue;out.push(`${d.name} ${g}학년`);out.push(['반',...G.periods.map((P,p)=>`${p+1}교시(${toS(P.s)}~${toS(P.e)})`)].join('\t'));G.rows.forEach(r=>out.push([r.label,...r.cells].join('\t')));out.push('')}copy(out.join('\n'),'시간표를 복사했습니다. 엑셀에 붙여넣을 수 있습니다.');return}
   if(t.tagName==='TD'&&t.dataset.g){const g=+t.dataset.g,r=+t.dataset.r,p=+t.dataset.p;
     const lk=lockOf(day(),g,r,p);if(lk){sel=null;render();say('옮길 수 없습니다: '+lk);return}
-    if(sel&&sel.g===g&&sel.r===r&&sel.p!==p){swap(g,r,sel.p,p);return}
+    if(sel&&sel.g===g&&sel.r===r&&sel.p!==p&&!lockOf(day(),sel.g,sel.r,sel.p)){swap(g,r,sel.p,p);return}
     sel=sel&&sel.g===g&&sel.r===r&&sel.p===p?null:{g,r,p};render();if(sel)say('같은 반의 다른 교시를 누르면 서로 바꿉니다.');return}
   if(ck)render();
 });
