@@ -134,6 +134,13 @@ main{padding:24px 0 48px}
     <div class="row"><button class="pri" id="rbtn">명단 적용</button><button id="rclr">명단 지우기</button><span id="rmsg"></span></div>
   </details>
 
+  <details class="paste" id="renamebox">
+    <summary>교사 바꾸기 (휴직 선생님 수업을 대신 맡은 선생님으로)</summary>
+    <p class="hint">한 줄에 한 명씩 "원래 선생님 → 바꿀 선생님"을 적으세요. "홍길동 선생님은 김철수 선생님으로"처럼 적어도 됩니다. 모든 날짜의 원래 시간표와 지금 시간표, 이동수업 강좌목록, 추천안에서 이름을 함께 바꾸므로 옮긴 수업과 보강은 그대로 남습니다.</p>
+    <textarea id="rnt" placeholder="홍길동 → 김철수"></textarea>
+    <div class="row"><button class="pri" id="rnbtn">교사 바꾸기</button><span id="rnmsg"></span></div>
+  </details>
+
   <div class="layout">
     <div id="grids"></div>
     <aside id="side"></aside>
@@ -910,6 +917,33 @@ function rosterMsg(){
   const miss=[...inTT].filter(t=>!R[t]).sort((a,b)=>a.localeCompare(b,'ko'));
   el.textContent=`적용됨: 교과 ${subs.size}개, 교사 ${n.length}명${lv.length?' (휴직 '+lv.length+'명은 보강 목록에서 뺌)':''}.`+(miss.length?` 시간표에는 있지만 명단에 없는 교사 ${miss.length}명: ${miss.join(', ')}`:'');
 }
+/* 교사 바꾸기: 원래 시간표, 지금 시간표, 강좌목록, 추천안의 교사 이름을 한꺼번에 바꾼다 */
+function parseRename(txt){
+  const M={},bad=[];
+  for(const line of String(txt).split(/\r?\n/)){if(!line.trim())continue;
+    const s=line.replace(/선생님(은|는|을|를|으로|로|께서)?/g,' ');
+    const tk=s.split(/[^가-힣A-Za-z]+/).filter(Boolean).map((w,i)=>w.length>=4?w.replace(i?/(으로|로)$/:/(은|는)$/,''):w).filter(w=>!/^(으로|로|은|는|에서|변경|바꿔|바꾸기)$/.test(w));
+    if(tk.length>=2&&tk[0]!==tk[1])M[tk[0]]=tk[1];else bad.push(line.trim())}
+  return{M,bad};
+}
+function renameTeachers(M){
+  const cnt={};for(const k in M)cnt[k]=0;
+  let live=false;const rn=c=>{if(!c)return c;const ts=teachers(c);if(!ts.some(t=>M[t]))return c;if(live)ts.forEach(t=>{if(M[t])cnt[t]++});return subj(c)+'('+[...new Set(ts.map(t=>M[t]||t))].join(', ')+')'};
+  for(const d of st.days)for(const k of['orig','grades']){live=k==='grades';for(const g in d[k])for(const row of d[k][g].rows)row.cells=row.cells.map(rn)}live=false;
+  for(const n in st.reco||{})st.reco[n]=st.reco[n].map(x=>{const y=[...x];y[3]=rn(y[3]);return y});
+  for(const g in st.courses||{})(st.courses[g]||[]).forEach(x=>{if(Array.isArray(x.t))x.t=[...new Set(x.t.map(t=>M[t]||t))]});
+  return cnt;
+}
+$('rnbtn').onclick=()=>{
+  if(!st.days.some(d=>Object.keys(d.grades).length)){$('rnmsg').textContent='시간표를 먼저 올려 주세요.';return}
+  const{M,bad}=parseRename($('rnt').value);if(!Object.keys(M).length){$('rnmsg').textContent='바꿀 이름을 찾지 못했습니다. "홍길동 → 김철수"처럼 한 줄에 한 명씩 적어 주세요.';return}
+  push();const cnt=renameTeachers(M);
+  for(const k in M)if(cnt[k])st.log.push(`[교사 변경] ${k} → ${M[k]} (시간표 ${cnt[k]}칸)`);
+  sel=null;save();render();rosterMsg();
+  const done=Object.keys(M).filter(k=>cnt[k]),none=Object.keys(M).filter(k=>!cnt[k]);
+  $('rnmsg').textContent=(done.length?done.map(k=>`${k} → ${M[k]}: ${cnt[k]}칸`).join(', ')+' 바꿨습니다.':'')+(none.length?` 시간표에 없는 이름: ${none.join(', ')}.`:'')+(bad.length?` 읽지 못한 줄: ${bad.join(' / ')}`:'');
+  if(done.length){$('rnt').value='';say('교사를 바꿨습니다. 되돌리기로 취소할 수 있습니다.')}else{hist.pop()}
+};
 $('rbtn').onclick=()=>{const R=parseRoster($('rt').value);if(!Object.keys(R).length){$('rmsg').textContent='교사 이름을 찾지 못했습니다. 교과와 교사가 탭으로 나뉜 표를 그대로 붙여넣어 주세요.';return}
   push();st.roster=R;save();render();rosterMsg();$('rt').value='';say('교과별 교사 명단을 적용했습니다.')};
 $('rclr').onclick=()=>{if(!st.roster)return;push();delete st.roster;save();render();rosterMsg();say('교과별 교사 명단을 지웠습니다. 되돌리기로 취소할 수 있습니다.')};
