@@ -4,7 +4,8 @@
  * 1) 구글 시트를 새로 만들고 [확장 프로그램] > [Apps Script]에 이 파일 내용을 붙여 넣어요.
  * 2) [배포] > [새 배포] > 유형 '웹 앱', 실행 계정 '나', 액세스 '모든 사용자'로 배포해요.
  * 3) 나온 웹앱 주소(…/exec)를 susi2027/index.html 의 SCRIPT_URL="" 따옴표 안에 넣어요.
- * 학생이 '선생님께 보내기'를 누르면 '학생수정' 시트에 한 줄씩 쌓여요.
+ * 학생이 '선생님께 보내기'를 누르면 고친 결과는 '학생수정' 시트에, 최종 등록 대학은 '최종등록' 시트에 한 줄씩 쌓여요.
+ * (같은 학생이 여러 번 보내면 마지막 줄이 최신이에요.)
  * TOKENS 에는 학생별 확인 코드의 SHA-256 값만 들어 있어서 이름·개인정보가 없어요.
  */
 const TOKENS = {
@@ -47,6 +48,12 @@ function doPost(e) {
       now, TOKENS[h], String(d.name || '').slice(0, 20), c.id, String(c.univ || '').slice(0, 40), String(c.major || '').slice(0, 60),
       String(c.result || '').slice(0, 10), String(c.rank || '').slice(0, 10), String(c.memo || '').slice(0, 300), String(d.at || '')
     ]));
+    if (d.reg) {
+      const rs = ss.getSheetByName('최종등록') || ss.insertSheet('최종등록');
+      if (rs.getLastRow() === 0) rs.appendRow(['받은 시각', '학생번호', '이름', '등록 대학', '모집단위', '번호(id)', '학생 제출 시각']);
+      rs.appendRow([now, TOKENS[h], String(d.name || '').slice(0, 20), String(d.reg.univ || '').slice(0, 40),
+        String(d.reg.major || '').slice(0, 60), d.reg.id === '' ? '' : d.reg.id, String(d.at || '')]);
+    }
     return out({ ok: true });
   } catch (err) {
     return out({ ok: false, error: String(err) });
