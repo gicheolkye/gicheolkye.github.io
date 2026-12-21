@@ -45,8 +45,8 @@ function doPost(e) {
     if (sh.getLastRow() === 0) sh.appendRow(['받은 시각', '학생번호', '이름', '번호(id)', '대학', '모집단위', '결과', '예비번호', '메모', '학생 제출 시각']);
     const now = new Date();
     (d.changes || []).slice(0, 30).forEach(c => sh.appendRow([
-      now, TOKENS[h], String(d.name || '').slice(0, 20), c.id, String(c.univ || '').slice(0, 40), String(c.major || '').slice(0, 60),
-      String(c.result || '').slice(0, 10), String(c.rank || '').slice(0, 10), String(c.memo || '').slice(0, 300), String(d.at || '')
+      now, TOKENS[h], String(d.name || '').slice(0, 20), c.add ? '추가(' + String(c.kind || '') + ')' : c.id, String(c.univ || '').slice(0, 40), String(c.major || '').slice(0, 60),
+      String(c.result || '').slice(0, 10), String(c.rank || '').slice(0, 10), (c.add && c.type ? '[전형: ' + String(c.type).slice(0, 40) + '] ' : '') + String(c.memo || '').slice(0, 300), String(d.at || '')
     ]));
     if (d.reg) {
       const rs = ss.getSheetByName('최종등록') || ss.insertSheet('최종등록');
