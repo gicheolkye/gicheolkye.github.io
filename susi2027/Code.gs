@@ -42,11 +42,14 @@ function doPost(e) {
     if (!(h in TOKENS)) return out({ ok: false, error: 'bad token' });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = ss.getSheetByName('학생수정') || ss.insertSheet('학생수정');
-    if (sh.getLastRow() === 0) sh.appendRow(['받은 시각', '학생번호', '이름', '번호(id)', '대학', '모집단위', '결과', '예비번호', '메모', '학생 제출 시각']);
+    if (sh.getLastRow() === 0) sh.appendRow(['받은 시각', '학생번호', '이름', '번호(id)', '대학', '모집단위', '결과', '최초 예비번호', '최종 예비번호', '메모', '학생 제출 시각']);
+    else if (String(sh.getRange(1, 9).getValue()) !== '최종 예비번호') { // 예전 양식 시트면 칸 하나 추가
+      sh.insertColumnAfter(8); sh.getRange(1, 8, 1, 2).setValues([['최초 예비번호', '최종 예비번호']]);
+    }
     const now = new Date();
     (d.changes || []).slice(0, 30).forEach(c => sh.appendRow([
       now, TOKENS[h], String(d.name || '').slice(0, 20), c.add ? '추가(' + String(c.kind || '') + ')' : c.id, String(c.univ || '').slice(0, 40), String(c.major || '').slice(0, 60),
-      String(c.result || '').slice(0, 10), String(c.rank || '').slice(0, 10), (c.add && c.type ? '[전형: ' + String(c.type).slice(0, 40) + '] ' : '') + String(c.memo || '').slice(0, 300), String(d.at || '')
+      String(c.result || '').slice(0, 10), String(c.rank || '').slice(0, 10), String(c.frank || '').slice(0, 10), (c.add && c.type ? '[전형: ' + String(c.type).slice(0, 40) + '] ' : '') + String(c.memo || '').slice(0, 300), String(d.at || '')
     ]));
     if (d.reg) {
       const rs = ss.getSheetByName('최종등록') || ss.insertSheet('최종등록');
