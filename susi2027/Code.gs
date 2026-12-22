@@ -34,11 +34,34 @@ const TOKENS = {
   "8b59e21cb3d7a8a7c62f03b97e42e891eef80e6ebbfe4c59f9df0b228911d9aa": 23
 };
 
+// 선생님 보기에서 시트를 읽을 때 쓰는 열쇠의 SHA-256 값 (열쇠 자체는 비밀번호로 잠긴 자료 안에만 있어요)
+const ADMIN_HASH = '16d0dfca0d631f0261793fe5935c83f61b8fd589794f18c7bccd13c82591208e';
+
+// 학생이 적은 글이 시트에서 수식으로 실행되지 않게 막아요
+const txt = (s, n) => { const v = String(s || '').slice(0, n); return /^[=+\-@]/.test(v) ? "'" + v : v; };
+const sha = s => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s || ''), Utilities.Charset.UTF_8)
+  .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+
+// 시트를 첫 줄 제목 기준으로 읽어요
+function readSheet(name) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getDataRange().getValues(), head = v.shift().map(String);
+  return v.filter(r => r[0] !== '').map(r => {
+    const o = {};
+    head.forEach((k, i) => { o[k] = r[i] instanceof Date ? r[i].toISOString() : String(r[i]); });
+    return o;
+  });
+}
+
 function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
-    const h = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(d.token || ''), Utilities.Charset.UTF_8)
-      .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+    if (d.admin !== undefined) {
+      if (!ADMIN_HASH || sha(d.admin) !== ADMIN_HASH) return out({ ok: false, error: 'bad admin' });
+      return out({ ok: true, changes: readSheet('학생수정'), regs: readSheet('최종등록') });
+    }
+    const h = sha(d.token);
     if (!(h in TOKENS)) return out({ ok: false, error: 'bad token' });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = ss.getSheetByName('학생수정') || ss.insertSheet('학생수정');
@@ -48,14 +71,14 @@ function doPost(e) {
     }
     const now = new Date();
     (d.changes || []).slice(0, 30).forEach(c => sh.appendRow([
-      now, TOKENS[h], String(d.name || '').slice(0, 20), c.add ? '추가(' + String(c.kind || '') + ')' : c.id, String(c.univ || '').slice(0, 40), String(c.major || '').slice(0, 60),
-      String(c.result || '').slice(0, 10), String(c.rank || '').slice(0, 10), String(c.frank || '').slice(0, 10), (c.add && c.type ? '[전형: ' + String(c.type).slice(0, 40) + '] ' : '') + String(c.memo || '').slice(0, 300), String(d.at || '')
+      now, TOKENS[h], txt(d.name, 20), c.add ? '추가(' + String(c.kind || '') + ')' : c.id, txt(c.univ, 40), txt(c.major, 60),
+      txt(c.result, 10), txt(c.rank, 10), txt(c.frank, 10), (c.add && c.type ? '[전형: ' + String(c.type).slice(0, 40) + '] ' : '') + txt(c.memo, 300), txt(d.at, 40)
     ]));
     if (d.reg) {
       const rs = ss.getSheetByName('최종등록') || ss.insertSheet('최종등록');
       if (rs.getLastRow() === 0) rs.appendRow(['받은 시각', '학생번호', '이름', '등록 대학', '모집단위', '번호(id)', '학생 제출 시각']);
-      rs.appendRow([now, TOKENS[h], String(d.name || '').slice(0, 20), String(d.reg.univ || '').slice(0, 40),
-        String(d.reg.major || '').slice(0, 60), d.reg.id === '' ? '' : d.reg.id, String(d.at || '')]);
+      rs.appendRow([now, TOKENS[h], txt(d.name, 20), txt(d.reg.univ, 40),
+        txt(d.reg.major, 60), d.reg.id === '' ? '' : txt(d.reg.id, 10), txt(d.at, 40)]);
     }
     return out({ ok: true });
   } catch (err) {
