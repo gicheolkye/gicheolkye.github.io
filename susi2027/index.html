@@ -189,7 +189,7 @@ function admRender(){
   const nS=new Set(R.filter(r=>r.sent).map(r=>r.name).concat(R.filter(r=>((ADM.reg||{})[r.sid]||{univ:'아직 정하지 않음'}).univ!=='아직 정하지 않음').map(r=>r.name))).size;
   const st=ADM.st==='ok'?`학생이 보낸 내용까지 반영했어요 (${when(ADM.at)} 확인 · 보낸 학생 ${nS}명). 20초마다 새로 읽어요.`:ADM.st==='old'?'<b style="color:var(--red)">학생 제출 내용을 읽지 못했어요.</b> 앱스 스크립트를 최신 Code.gs로 바꿔 새 버전으로 배포해 주세요.':ADM.st==='err'?'<b style="color:var(--red)">구글 시트에 연결하지 못했어요.</b> 인터넷을 확인하고 다시 눌러 주세요.':'구글 시트에서 학생이 보낸 내용을 불러오는 중이에요…';
   const last=r=>(r.hist&&r.hist.cur?'올해 '+r.hist.cur+'명 · ':'')+histLine(r.hist);
-  $('aview').innerHTML=`<p class="mute" style="margin:0 0 8px">${esc(ADM.upd)} 자료 · <span id="aSt" role="status">${st}</span> <button id="aSync" type="button">지금 새로고침</button></p>
+  $('aview').innerHTML=`<p class="mute" style="margin:0 0 8px">${esc(ADM.upd)} 자료 · <span id="aSt" role="status">${st}</span> <button id="aSync" type="button">지금 새로고침</button> <button id="aXl" type="button" class="pri"${ADM.xl?' disabled':''}>${ADM.xl?'만드는 중…':'엑셀로 저장'}</button> <span role="status">${esc(ADM.xm||'')}</span></p>
   <table class="admt"><thead><tr><th>이름</th><th>지원</th>${STATES.map(s=>`<th>${s}</th>`).join('')}<th>합격한 곳</th><th>최종 등록</th></tr></thead><tbody>${sum}</tbody></table>
   <div class="acts" style="margin-top:14px">
     <select id="fS" aria-label="결과"><option value="">결과 전체</option>${STATES.map(s=>`<option${f.s===s?' selected':''}>${s}</option>`).join('')}</select>
@@ -201,7 +201,52 @@ function admRender(){
   <table class="admt"><thead><tr><th>이름</th><th>대학</th><th>모집단위 · 전형</th><th>결과</th><th>최초 예비</th><th>최종 예비</th><th>3년 충원(모집)</th><th>메모</th></tr></thead><tbody>
   ${list.map(r=>`<tr class="${r.sent?'changed':''}"><td>${esc(r.name)}</td><td>${esc(r.univ)} <span class="kind ${r.kind==='전문대'?'k2':'k4'}">${esc(r.kind)}</span></td><td>${esc(r.major)}<div class="note">${esc(r.type)}</div></td><td><span class="pill s-${esc(r.result)}">${esc(r.result)}</span></td><td>${esc(r.rank)}</td><td>${esc(r.frank||'')}</td><td class="note">${last(r)}</td><td class="note">${esc(r.note)}${r.sent?`<div class="chg">● 학생이 보냄 ${when(r.sent)}${r.smemo?' · '+esc(r.smemo):''}</div>`:''}</td></tr>`).join('')}
   </tbody></table>`;
-  $('fS').onchange=e=>{f.s=e.target.value;admRender()};$('fN').onchange=e=>{f.n=e.target.value;admRender()};$('fK').onchange=e=>{f.k=e.target.value;admRender()};$('fC').onchange=e=>{f.c=e.target.checked;admRender()};$('aSync').onclick=admSync;
+  $('fS').onchange=e=>{f.s=e.target.value;admRender()};$('fN').onchange=e=>{f.n=e.target.value;admRender()};$('fK').onchange=e=>{f.k=e.target.value;admRender()};$('fC').onchange=e=>{f.c=e.target.checked;admRender()};$('aSync').onclick=admSync;$('aXl').onclick=admExcel;
+}
+/* 선생님 보기 엑셀 저장: 시트를 한 번 더 읽은 뒤 전체 학생 자료를 .xlsx로 만든다 (화면에서 고른 조건과 상관없이 전부) */
+async function admExcel(){
+  if(!ADM||ADM.xl)return;ADM.xl=true;ADM.xm='';{const b=$('aXl');b.disabled=true;b.textContent='만드는 중…'}
+  for(let i=0;ADM.busy&&i<60;i++)await new Promise(r=>setTimeout(r,500));
+  await admSync();
+  try{
+    const R=ADM.rows.slice().sort((a,b)=>a.name.localeCompare(b.name,'ko')),reg=ADM.reg||{},num=v=>/^\d{1,9}$/.test(String(v??''))?+v:String(v??'');
+    const isReg=r=>{const g=reg[r.sid];return !!g&&(g.id&&/^\d+$/.test(g.id)?String(r.id)===g.id:g.univ===r.univ&&g.major===r.major)};
+    const ys=[...new Set(R.flatMap(r=>((r.hist||{}).rows||[]).map(x=>String(x.y))))].sort().reverse();
+    const at=s=>{const d=new Date(s);return !s||isNaN(d)?'':d.toLocaleString('sv-SE').slice(0,16)};
+    const head=['이름','대학','구분','모집단위','전형','결과','최초 예비번호','최종 예비번호','최종 등록','올해 모집인원',...ys.flatMap(y=>[y+' 충원번호',y+' 모집인원']),'비고','학생 메모','학생이 보낸 시각'];
+    const data=R.map(r=>[r.name,r.univ,r.kind,r.major,r.type,r.result,num(r.rank),num(r.frank),isReg(r)?'○':'',num((r.hist||{}).cur),
+      ...ys.flatMap(y=>{const x=((r.hist||{}).rows||[]).find(x=>String(x.y)===y)||{};return [num(x.c),num(x.q)]}),r.note,r.smemo||'',at(r.sent)]);
+    const names=[...new Set(R.map(r=>r.name))],cnt=(rs,s)=>rs.filter(r=>r.result===s).length;
+    const sum=names.map(n=>{const rs=R.filter(r=>r.name===n),g=reg[rs[0].sid];return [n,rs.length,...STATES.map(s=>cnt(rs,s)),rs.filter(r=>r.result==='합격').map(r=>r.univ+' '+r.major).join(', '),g&&g.univ!=='아직 정하지 않음'?(g.univ+' '+g.major).trim():'']});
+    sum.push(['합계',R.length,...STATES.map(s=>cnt(R,s)),'','']);
+    const blob=xlsx([['지원 결과',head,data,[9,22,8,28,24,8,12,12,9,12,...ys.flatMap(()=>[13,13]),46,30,17]],['학생별 요약',['이름','지원',...STATES,'합격한 곳','최종 등록'],sum,[9,7,8,7,7,8,70,34]]]);
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`2027_수시_지원결과_${today().replace(/-/g,'')}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+    ADM.xm=ADM.st==='ok'?`${names.length}명 ${R.length}건을 저장했어요.`:'저장했지만 학생이 새로 보낸 내용은 빠졌을 수 있어요.';
+  }catch(e){ADM.xm='엑셀 파일을 만들지 못했어요. 다시 눌러 주세요.'}
+  ADM.xl=false;admRender();
+}
+function xlsx(sheets){
+  const X=s=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const col=i=>{let s='';for(i++;i;i=(i-1)/26|0)s=String.fromCharCode(65+(i-1)%26)+s;return s};
+  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',M='http://schemas.openxmlformats.org/spreadsheetml/2006/main',D='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/',T='application/vnd.openxmlformats-officedocument.spreadsheetml.',col5={합격:2,예비:3,불합격:4,미확인:5};
+  const line=(c,r,h)=>`<row r="${r}">`+c.map((v,i)=>{const at=`r="${col(i)}${r}" s="${h?1:col5[v]||0}"`;return v===''||v==null?`<c ${at}/>`:typeof v==='number'?`<c ${at}><v>${v}</v></c>`:`<c ${at} t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`}).join('')+'</row>';
+  const ws=([n,h,d,w],k)=>`${H}<worksheet xmlns="${M}"><sheetViews><sheetView workbookViewId="0"${k?'':' tabSelected="1"'}><pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>${w.map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${line(h,1,true)}${d.map((r,j)=>line(r,j+2)).join('')}</sheetData>${k?'':`<autoFilter ref="A1:${col(h.length-1)}${d.length+1}"/>`}</worksheet>`;
+  const font=b=>`<font>${b?'<b/>':''}<sz val="10"/><name val="맑은 고딕"/></font>`,fill=c=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/></patternFill></fill>`,xf=(f,l)=>`<xf numFmtId="0" fontId="${f}" fillId="${l}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`;
+  const files=[
+    ['[Content_Types].xml',`${H}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="${T}worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`],
+    ['_rels/.rels',`${H}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${D}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',`${H}<workbook xmlns="${M}" xmlns:r="${D}"><sheets>${sheets.map((s,i)=>`<sheet name="${X(s[0])}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${sheets[0][0]}'!$A$1:$${col(sheets[0][1].length-1)}$${sheets[0][2].length+1}</definedName></definedNames></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`${H}<Relationships xmlns="${P}relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${D}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${D}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',`${H}<styleSheet xmlns="${M}"><fonts count="2">${font(0)}${font(1)}</fonts><fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${['DCE8EE','D5F0E3','FFF0D6','F8DCE1','DDE8F6'].map(fill).join('')}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">${xf(0,0)}${[2,3,4,5,6].map(l=>xf(1,l)).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,ws(s,i)])];
+  const crcT=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0}),crc=b=>{let c=0xFFFFFFFF;for(const x of b)c=crcT[(c^x)&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+  const body=[],cen=[];let off=0,cs=0;
+  for(const [n,t] of files){const nb=te.encode(n),d=te.encode(t),c=crc(d),l=new DataView(new ArrayBuffer(30)),e=new DataView(new ArrayBuffer(46));
+    l.setUint32(0,0x04034b50,true);e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);
+    for(const [v,o] of [[l,4],[e,6]]){v.setUint16(o,20,true);v.setUint16(o+2,0x0800,true);v.setUint16(o+8,0x21,true);v.setUint32(o+10,c,true);v.setUint32(o+14,d.length,true);v.setUint32(o+18,d.length,true);v.setUint16(o+22,nb.length,true)}
+    e.setUint32(42,off,true);body.push(l.buffer,nb,d);cen.push(e.buffer,nb);off+=30+nb.length+d.length;cs+=46+nb.length}
+  const z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);z.setUint32(12,cs,true);z.setUint32(16,off,true);
+  return new Blob([...body,...cen,z.buffer],{type:T+'sheet'});
 }
 const LS=()=>'susi2027_'+cur.token.slice(0,12);
 $('loginForm').addEventListener('submit',async e=>{
